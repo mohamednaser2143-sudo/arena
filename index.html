@@ -14,7 +14,7 @@
 
 <div id="loading"><div class="spin"></div><b>Loading Baseplate Arena…</b><p id="loadTip"></p><small>If this never goes away, your network may be blocking cdn.jsdelivr.net</small></div>
 <script>
-(function(){var t=['Headshots do way more damage — aim for the head!','Right click to aim down sights. Snipers get a real scope.','Sprint + C to slide into a fight.','In Gun Game, a knife kill sets your victim back a weapon!','Harder bots give more XP — Insane gives double.','Upgrade your guns in the Armory: more damage, less recoil.','Scopes and attachments work on every gun once you buy them.','Press X in the lobby to emote.','Shoot the dummies in the lobby range to test your loadout.','Flashbangs blind anyone looking at them — look away!','Press P to switch between first and third person.'],i=Math.floor(Math.random()*t.length),e=document.getElementById('loadTip');function s(){e.textContent='💡 '+t[i++%t.length]}s();var h=setInterval(function(){if(!document.getElementById('loading')||document.getElementById('loading').style.display==='none')return clearInterval(h);s()},2600)})();
+(function(){var t=['Headshots do way more damage — aim for the head!','Right click to aim down sights. Snipers get a real scope.','Sprint + C to slide into a fight.','In Gun Game, a knife kill sets your victim back a weapon!','Harder bots give more XP — Insane gives double.','Upgrade your guns in the Armory: more damage, less recoil.','Scopes and attachments work on every gun once you buy them.','Press X in the lobby to emote.','Shoot the dummies in the lobby range to test your loadout.','Flashbangs blind anyone looking at them — look away!','Press P to switch between first and third person.','In Battle Royale, glide toward a town — towns have the best loot.','Hold F on a golden chest to open it — chests have the best loot.','Press Q to build walls, floors, ramps and roofs. Farm materials with your pickaxe.'],i=Math.floor(Math.random()*t.length),e=document.getElementById('loadTip');function s(){e.textContent='💡 '+t[i++%t.length]}s();var h=setInterval(function(){if(!document.getElementById('loading')||document.getElementById('loading').style.display==='none')return clearInterval(h);s()},2600)})();
 </script>
 
 <!-- start screen: log in / sign up / guest -->
@@ -47,12 +47,20 @@
 <div id="hud">
   <div id="topBar"></div>
   <div id="modeTag"></div>
-  <div class="hpBox"><span class="hpIco">✚</span><b id="hpNum">100</b><div class="hpBar"><div id="hpFill"></div></div></div>
+  <div class="hpBox"><div class="hpRow"><span class="hpIco">✚</span><b id="hpNum">100</b><div class="hpBar"><div id="hpFill"></div></div></div><div class="hpRow" id="arRow" style="display:none"><span class="arIco">🛡️</span><b id="arNum">0</b><div class="hpBar ar"><div id="arFill"></div></div></div></div>
   <div class="ammoBox"><div id="wName"></div><div id="ammo"></div></div>
   <div id="slots"></div>
   <button id="leaveBtn" title="Leave match">⏏ Leave</button>
   <div id="scoreboard"></div>
+  <div id="brHud"><canvas id="brMap" width="200" height="200"></canvas></div>
+  <div id="brPrompt"></div>
+  <div id="matsBox"></div>
+  <button id="invBtn" title="Inventory (I)">🎒 <span>Inventory</span> <kbd>I</kbd></button>
+  <div id="buildBar"></div>
+  <div id="brSpec"></div>
 </div>
+<div id="stormFx"></div>
+<div id="invPanel" class="modal"><div class="panel invP"><div class="pHead"><h2>🎒 <span>Inventory</span></h2><button class="x" id="invClose">✕</button></div><div id="invBody"></div></div></div>
 
 <!-- LOBBY HUD -->
 <div id="hubHud">
@@ -98,7 +106,7 @@
     <p id="endSub"></p>
     <div id="endRewards"></div>
     <div id="endStats"></div>
-    <button class="bigBtn" id="endBack">BACK TO LOBBY</button>
+    <div class="row endBtns"><button class="btn" id="endSpec" style="display:none">👁️ Spectate</button><button class="bigBtn" id="endBack">BACK TO LOBBY</button></div>
   </div>
 </div>
 

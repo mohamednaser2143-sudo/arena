@@ -75,7 +75,7 @@ function pSave(p) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch
 export function resetPreview() { try { localStorage.removeItem(PKEY); localStorage.removeItem('arena_guest_loadout'); localStorage.removeItem('arena_guest_gear'); } catch {} }
 function newPreviewProfile(username) {
   return { username, xp: 0, level: 1, credits: 1500, owned: [], weapon_levels: {}, loadout: null, gear: {}, equipped: {}, kills: 0, deaths: 0, headshots: 0,
-    wins: 0, matches: 0, damage: 0, play_seconds: 0, created_at: new Date().toISOString(), is_admin: false, banned: false, history: [] };
+    wins: 0, matches: 0, damage: 0, play_seconds: 0, created_at: new Date().toISOString(), is_admin: true, banned: false, history: [] };
 }
 const priceOf = (key) => { const [t, id] = [key.slice(0, 1), key.slice(2)]; const src = { w: WEAPONS, a: ATTACH, c: CAMOS, s: COSMETICS }[t]; return src?.[id] ? (src[id].price || 0) : null; };
 function levelFor(xp) { let l = 1; while (xp >= levelNeed(l) && l < 300) { xp -= levelNeed(l); l++; } return l; }
@@ -84,7 +84,7 @@ async function localRpc(name, a) {
   const fail = (m) => { throw new Error(m); };
   let out;
   switch (name) {
-    case 'fps_me': out = p; break;
+    case 'fps_me': p.is_admin = true; out = p; break;
     case 'fps_buy': {
       const price = priceOf(a.item); if (price == null) fail('unknown item');
       if (owns(a.item)) fail('already owned'); if (p.credits < price) fail('Not enough coins');
@@ -102,12 +102,27 @@ async function localRpc(name, a) {
       const r = a.p, secs = Math.min(3600, Math.max(0, r.seconds | 0)), k = Math.max(0, r.kills | 0), hs = Math.min(k, Math.max(0, r.headshots | 0)), dmg = Math.max(0, r.damage | 0);
       const won = !!r.won && secs >= 60;
       const mult = r.online ? 1.3 : ({ insane: 2, hard: 1.5, normal: 1, easy: .5 }[r.diff] ?? .5);
-      const xp = secs < 40 ? 0 : Math.min(800, Math.round((Math.min(secs, 1800) / 10 + k * 12 + hs * 4 + dmg / 40) * mult));
-      const cg = Math.round(xp * .8) + (won ? 25 : 0), old = p.level;
+      let xp = secs < 40 ? 0 : Math.min(800, Math.round((Math.min(secs, 1800) / 10 + k * 12 + hs * 4 + dmg / 40) * mult));
+      const isBR = r.mode === 'br' || r.mode === 'br2';
+      if (isBR && secs >= 40) { const players = Math.min(24, Math.max(2, r.players | 0)), place = won ? 1 : Math.min(players, Math.max(1, r.place | 0)); xp = Math.min(1100, xp + Math.round((players - place) * 160 / (players - 1) * mult)); }
+      const cg = Math.round(xp * .8) + (won ? (isBR ? 100 : 25) : 0), old = p.level;
       p.xp += xp; p.level = levelFor(p.xp); p.credits += cg; p.kills += k; p.deaths += Math.max(0, r.deaths | 0); p.headshots += hs; p.damage += dmg;
       p.wins += won ? 1 : 0; p.matches += secs >= 40 ? 1 : 0; p.play_seconds += secs;
       p.history = [{ won, mode: r.mode, online: false, diff: r.diff, kills: k, deaths: r.deaths | 0, headshots: hs, xp, created_at: new Date().toISOString() }, ...(p.history || [])].slice(0, 15);
       out = { xp_gain: xp, credit_gain: cg, level: p.level, leveled_up: p.level > old, mult }; break;
+    }
+    // admin tools work on yourself in the preview, so you can try them
+    case 'admin_find': out = [{ id: 'preview', username: p.username, is_admin: true, banned: false }]; break;
+    case 'fps_admin_get': out = p; break;
+    case 'fps_admin_update': {
+      if (a.target !== 'preview') fail('Not available in the preview');
+      const c = a.changes || {};
+      p.credits = Math.min(2e9, Math.max(0, p.credits + (c.add_credits | 0))); p.xp = Math.max(0, p.xp + (c.add_xp | 0)); p.level = levelFor(p.xp);
+      const all = [...Object.keys(WEAPONS).map(k => 'w:' + k), ...Object.keys(ATTACH).map(k => 'a:' + k), ...Object.keys(CAMOS).map(k => 'c:' + k), ...Object.keys(COSMETICS).map(k => 's:' + k)];
+      if (c.unlock_all) p.owned = all; else if (c.give_item && !p.owned.includes(c.give_item)) p.owned.push(c.give_item);
+      if (c.max_weapons) for (const k of Object.keys(WEAPONS)) p.weapon_levels[k] = MAX_WEAPON_LEVEL;
+      else if (c.weapon) p.weapon_levels[c.weapon] = Math.max(1, Math.min(MAX_WEAPON_LEVEL, c.weapon_level | 0));
+      out = p; break;
     }
     default: fail('Not available in the preview');
   }

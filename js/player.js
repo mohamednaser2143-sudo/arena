@@ -22,13 +22,17 @@ export function initInput() {
     if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'KeyC'].includes(e.code)) e.preventDefault();
     keys[e.code] = true;
     if (e.repeat) return;
-    if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (hooks.onDigit?.(n)) return; if (n >= 1 && n <= 4) switchSlot(SLOT_ORDER[n - 1]); }
-    if (e.code === 'KeyQ') switchSlot(lastSlot);
-    if (e.code === 'KeyR' && canPlay()) startReload(G.local);
+    if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (hooks.onDigit?.(n)) return; if (G.buildMode && G.onBuildDigit?.(n)) return; const order = G.local?.slotOrder || SLOT_ORDER; if (n >= 1 && n <= order.length) { if (G.buildMode) G.onBuildToggle?.(false); switchSlot(order[n - 1]); } }
+    if (e.code === 'KeyQ') { if (G.onBuildToggle && canPlay()) G.onBuildToggle(); else switchSlot(lastSlot); }
+    if (e.code === 'KeyG' && canPlay()) G.onDrop?.();
+    if (e.code === 'KeyR' && canPlay()) { if (G.buildMode && G.onBuildMat) G.onBuildMat(); else startReload(G.local); }
     if (e.code === 'KeyE' && canPlay()) quickUtility();
     if (e.code === 'KeyX') hooks.onEmote?.();
-    if (e.code === 'Escape') hooks.onEscape?.();
+    if (e.code === 'Escape') { if (G.uiOpen === 'inv') G.onInvToggle?.(); else if (G.buildMode) G.onBuildToggle?.(false); else hooks.onEscape?.(); }
+    if (e.code === 'KeyI' && (G.uiOpen === 'inv' || !G.uiOpen)) G.onInvToggle?.();
     if (e.code === 'KeyP' && !G.uiOpen) toggleView();
+    if (e.code === 'KeyF' && !G.uiOpen) G.onInteract?.();
+    if (e.code === 'Space' && G.local && !G.local.alive) G.onSpectateNext?.();
     if (e.code === 'KeyM') toast(toggleMute() ? 'Sound muted' : 'Sound on');
     if (e.code === 'KeyB') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
     if ((e.code === 'KeyT' || e.code === 'Enter' || e.code === 'Slash') && !G.uiOpen) { e.preventDefault(); openChat(); }
@@ -53,7 +57,7 @@ export function initInput() {
     G.cam.pitch = Math.max(-1.5, Math.min(1.5, G.cam.pitch - e.movementY * s));
     sway.x += e.movementX * .0004; sway.y += e.movementY * .0004;
   });
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (!G.local) return; const order = SLOT_ORDER.filter(s => G.local.loadout[s]); const i = order.indexOf(G.local.slot); switchSlot(order[(i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length]); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (!G.local) return; if (G.buildMode && G.onBuildWheel) { G.onBuildWheel(e.deltaY > 0 ? 1 : -1); return; } const order = (G.local.slotOrder || SLOT_ORDER).filter(s => G.local.loadout[s]); const i = order.indexOf(G.local.slot); switchSlot(order[(i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length]); }, { passive: false });
   document.addEventListener('pointerlockchange', () => { G.input.locked = !!document.pointerLockElement; });
 }
 
@@ -66,7 +70,14 @@ export function switchSlot(slot) {
   G.onWeaponChange?.();
 }
 function quickUtility() {
-  const e = G.local; if (!e.loadout.utility) return;
+  const e = G.local;
+  if (e.hotbar) { // Battle Royale: use the selected item, or the first usable one in the hotbar (E)
+    const slot = WEAPONS[e.weaponId()]?.utility ? e.slot : e.slotOrder.find(k => WEAPONS[e.loadout[k]]?.utility);
+    if (!slot) return; const id = e.loadout[slot];
+    if (throwUtility(e, e.lookDir(), slot)) { e.shotQueue.push([id]); G.onWeaponChange?.(); }
+    return;
+  }
+  if (!e.loadout.utility) return;
   if (throwUtility(e, e.lookDir())) { e.shotQueue.push([e.loadout.utility]); G.onWeaponChange?.(); }
   else toast('No utility left — it refills when you respawn');
 }
@@ -88,16 +99,18 @@ export function updateLocal(dt) {
   if (k.KeyW) iz -= 1; if (k.KeyS) iz += 1; if (k.KeyA) ix -= 1; if (k.KeyD) ix += 1;
   const yaw = G.cam.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   let mx = fx * -iz + rx * ix, mz = fz * -iz + rz * ix; const len = Math.hypot(mx, mz); if (len) { mx /= len; mz /= len; }
+  if (e.dropping && G.brGlide) { G.brGlide(e, dt, k, mx, mz); return; } // Battle Royale: gliding in
   const W = WEAPONS[e.weaponId()] || {};
   // states
   const wantCrouch = !!(k.KeyC || k.ControlLeft);
   if (!wantCrouch && e.crouch && !fits(e.pos.x, e.pos.y, e.pos.z, PHYS.height)) { /* stay crouched under ceilings */ }
   else e.crouch = wantCrouch || e.slideT > 0;
   e.height = e.crouch ? PHYS.crouchHeight : PHYS.height;
-  e.ads = !!G.input.mouseR && canPlay() && !W.melee && !W.utility && e.slideT <= 0;
+  e.ads = !!G.input.mouseR && canPlay() && !W.melee && !W.utility && e.slideT <= 0 && !G.buildMode;
   e.sprint = !!(k.ShiftLeft || k.ShiftRight) && iz < 0 && !e.ads && !G.input.mouseL && !e.crouch;
   let sp = e.sprint ? PHYS.sprint : PHYS.walk;
   if (e.crouch) sp = PHYS.crouch; if (e.ads) sp *= PHYS.adsMult; sp *= W.speed || 1;
+  const boosted = e.boostUntil > performance.now(); if (boosted) sp *= 1.4; // overdrive grenade
   if (e.slideT > 0) {
     e.slideT -= dt; const f = Math.exp(-2.2 * dt); e.vel.x *= f; e.vel.z *= f;
     if (len) { e.vel.x += mx * 6 * dt; e.vel.z += mz * 6 * dt; }
@@ -105,7 +118,7 @@ export function updateLocal(dt) {
     const a = 1 - Math.exp(-(e.onGround ? 16 : PHYS.airControl) * dt);
     e.vel.x += (mx * sp - e.vel.x) * a; e.vel.z += (mz * sp - e.vel.z) * a;
   }
-  if (k.Space && e.onGround) { e.vel.y = PHYS.jump; e.onGround = false; if (e.slideT > 0) e.slideT = 0; sfx.jump(); }
+  if (k.Space && e.onGround) { e.vel.y = PHYS.jump * (boosted ? 1.35 : 1); e.onGround = false; if (e.slideT > 0) e.slideT = 0; sfx.jump(); }
   const fallV = e.vel.y, wasGround = e.onGround;
   moveBody(e, dt);
   if (!wasGround && e.onGround && fallV < -25) sfx.land(-fallV / 25);
@@ -115,7 +128,8 @@ export function updateLocal(dt) {
   // healing from medkit
   if (e.healUntil > performance.now()) e.hp = Math.min(e.maxHp, e.hp + 30 * dt);
   // shooting
-  if (canPlay() && G.input.mouseL) {
+  if (canPlay() && G.input.mouseL && G.buildMode && G.onBuildPlace) { G.onBuildPlace(); e.firing = false; }
+  else if (canPlay() && G.input.mouseL) {
     const dir = G.aimDir && thirdActive ? G.aimDir.clone() : e.lookDir();
     if (W.melee) tryMelee(e, e.lookDir());
     else if (W.utility) { if (performance.now() - (G.input.clickedAt || 0) < 120) { G.input.clickedAt = 0; quickUtility(); } }
@@ -163,7 +177,7 @@ export function updateCamera(dt) {
   const dir = e.lookDir(); dir.set(-Math.sin(G.cam.yaw) * Math.cos(G.cam.pitch), Math.sin(G.cam.pitch), -Math.cos(G.cam.yaw) * Math.cos(G.cam.pitch));
   const id = e.weaponId(), s = id ? e.stats_(id) : null;
   // third person: over-the-shoulder camera; scoped guns still go first person when you aim
-  thirdActive = !!G.settings.tp && e.alive && !(s?.scope && e.ads);
+  thirdActive = (!!G.settings.tp || !!G.forceTP) && e.alive && !(s?.scope && e.ads);
   tpT += ((thirdActive ? 1 : 0) - tpT) * Math.min(1, dt * 10);
   if (tpT > .02) {
     const right = _v1.set(Math.cos(G.cam.yaw), 0, -Math.sin(G.cam.yaw));
@@ -220,7 +234,7 @@ function updateViewModel(dt, e, id, s, scoped) {
     if (vm) { vm.scale.setScalar(.42); vmScene.add(vm); }
   }
   if (!vm) return;
-  vm.visible = e.alive && !scoped && !G.camOverride && tpT < .35;
+  vm.visible = e.alive && !scoped && !G.camOverride && tpT < .35 && !G.buildMode;
   equipT = Math.min(1, equipT + dt * 4);
   const ws = e.ws[id], now = performance.now();
   const reloading = ws?.reloadEnd > now;

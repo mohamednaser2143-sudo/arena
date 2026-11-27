@@ -7,6 +7,7 @@ import { weaponStats } from './entity.js';
 import { startMatch } from './match.js';
 import { $, show, hide, toast, esc, ask } from './ui.js';
 import { tr, lang, langSwitchHtml, wireLangSwitch } from './i18n.js';
+import { mountPreview, unmountPreview, showAvatar, showGun } from './preview.js';
 import { sfx, setVolume } from './audio.js';
 import * as net from './net.js';
 import {
@@ -32,7 +33,7 @@ const buyMsg = (name, price, every = false) => lang() === 'tr'
 
 export function setMenuHooks(h) {
   Object.assign(hooks, h);
-  net.partyEvents.onStart = (msg) => { closePanel(); net.leaveHub(); startMatch({ online: true, hostId: msg.hostId, roster: msg.roster, mode: msg.mode, map: msg.map }); };
+  net.partyEvents.onStart = (msg) => { closePanel(); net.leaveHub(); startMatch({ online: true, hostId: msg.hostId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed }); };
   net.partyEvents.onClosed = () => { toast('The party was closed'); if (current === 'party') openPanel('multi'); };
   net.partyEvents.onError = (r) => toast(r === 'full' ? 'Party is full' : 'That match already started');
   net.queueEvents.onGo = onQuickGo;
@@ -41,6 +42,7 @@ export function setMenuHooks(h) {
 
 export function openPanel(which) {
   G.uiOpen = 'panel'; current = which; if (document.pointerLockElement) document.exitPointerLock();
+  unmountPreview();
   show('menuPanel'); sfx.click(); body().onclick = null; $('menuPanel').classList.toggle('wide', ['loadout', 'armory', 'locker'].includes(which));
   const map = { play: renderPlay, multi: renderMulti, party: renderParty, quick: renderQuick, loadout: renderLoadout, armory: renderArmory, locker: renderLocker, missions: renderMissions, profile: renderProfile, leader: renderLeader, friends: renderFriends, settings: renderSettings, account: renderAccount, admin: renderAdmin };
   (map[which] || renderPlay)();
@@ -48,10 +50,11 @@ export function openPanel(which) {
 export function closePanel() {
   if (current === 'quick' && net.Q.on) net.leaveQueue();
   hide('menuPanel'); if (G.uiOpen === 'panel') G.uiOpen = null; current = null; net.partyEvents.onUpdate = null;
+  unmountPreview(); tryOn = null;
 }
 
 // ================= PLAY VS BOTS =================
-let solo = { mode: 'ffa', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4 };
+let solo = { mode: 'ffa', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4, brSize: 16 };
 const mapPicker = (id, cur, votes = null) => `<div class="mapPick" id="${id}">${[['random', '🎲', 'Random'], ...MAP_KEYS.map(k => [k, MAP_INFO[k].icon, MAP_INFO[k].name])].map(([k, ic, n]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${ic}</span>${n}${votes ? `<small> • ${votes[k] || 0}</small>` : ''}</button>`).join('')}</div>`;
 const modePicker = (id, cur) => `<div class="modePick" id="${id}">${Object.entries(MODES).map(([k, m]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${m.icon}</span><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>`;
 function renderPlay() {
@@ -59,17 +62,18 @@ function renderPlay() {
   const M = MODES[solo.mode], mult = { easy: '×0.5', normal: '×1', hard: '×1.5', insane: '×2' };
   body().innerHTML = `
     <div class="lbl">MODE</div>${modePicker('pMode', solo.mode)}
-    <div class="lbl">MAP</div>${mapPicker('pMap', solo.map)}
+    ${M.br ? `<div class="brInfo">🏝️ <b>The Island</b> — <span>glide in, loot guns and armor, stay inside the storm circle. No respawns!</span></div>` : `<div class="lbl">MAP</div>${mapPicker('pMap', solo.map)}`}
     <div class="lbl">BOT DIFFICULTY <span class="muted">— harder bots give more XP</span></div>
     ${seg('pDiff', Object.entries(BOT_DIFF).map(([k, d]) => [k, `${d.label} <small>${mult[k]}</small>`]), solo.diff)}
     ${solo.mode === 'duel' ? `<div class="lbl">DUEL SIZE</div>${seg('pDuel', [['1', '1v1'], ['2', '2v2 (bot teammate)']], solo.duel)}`
       : solo.mode === 'tdm' ? `<div class="lbl">TEAM SIZE</div>${seg('pTeam', [['2', '2v2'], ['3', '3v3'], ['4', '4v4']], solo.team)}`
+      : M.br ? `<div class="lbl">PLAYERS (you + bots)</div>${seg('pBr', [['10', '10'], ['16', '16'], ['20', '20']], solo.brSize)}${M.squad > 1 ? '<p class="muted small">You get a bot teammate.</p>' : ''}`
       : `<div class="lbl">NUMBER OF BOTS</div>${seg('pBots', [['1', '1'], ['3', '3'], ['5', '5'], ['7', '7']], solo.bots)}`}
     <button class="bigBtn" id="soloGo">▶ START ${M.name.toUpperCase()}</button>`;
   onSeg('pDiff', v => { solo.diff = v; renderPlay(); }); onSeg('pDuel', v => { solo.duel = +v; renderPlay(); });
-  onSeg('pTeam', v => { solo.team = +v; renderPlay(); }); onSeg('pBots', v => { solo.bots = +v; renderPlay(); });
+  onSeg('pTeam', v => { solo.team = +v; renderPlay(); }); onSeg('pBots', v => { solo.bots = +v; renderPlay(); }); onSeg('pBr', v => { solo.brSize = +v; renderPlay(); });
   body().querySelector('#pMode').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx.click(); solo.mode = b.dataset.v; renderPlay(); } };
-  body().querySelector('#pMap').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx.click(); solo.map = b.dataset.v; renderPlay(); } };
+  body().querySelector('#pMap')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sfx.click(); solo.map = b.dataset.v; renderPlay(); } });
   body().querySelector('#soloGo').onclick = startSolo;
 }
 function botRoster(n, team, diff, used) {
@@ -93,6 +97,10 @@ function startSolo() {
   const used = new Set(); let roster;
   if (solo.mode === 'duel') roster = [me('red'), ...botRoster(solo.duel - 1, 'red', solo.diff, used), ...botRoster(solo.duel, 'blue', solo.diff, used)];
   else if (solo.mode === 'tdm') roster = [me('red'), ...botRoster(solo.team - 1, 'red', solo.diff, used), ...botRoster(solo.team, 'blue', solo.diff, used)];
+  else if (MODES[solo.mode].br) {
+    roster = [me('ffa'), ...botRoster(solo.brSize - 1, 'ffa', solo.diff, used)];
+    if (MODES[solo.mode].squad > 1) roster.forEach((r, i) => { r.team = 't' + (Math.floor(i / 2) + 1); }); // you + a bot buddy, then bot pairs
+  }
   else roster = [me('ffa'), ...botRoster(solo.bots, 'ffa', solo.diff, used)];
   closePanel(); net.leaveHub();
   startMatch({ online: false, roster, mode: solo.mode, map: solo.map === 'random' ? null : solo.map });
@@ -107,7 +115,7 @@ function renderMulti() {
   const pubs = net.hubPeople().filter(p => p.pc);
   body().innerHTML = `
     <div class="lbl">⚡ QUICK PLAY — get matched with other players (bots fill empty spots)</div>
-    <div class="qGrid">${[['ffa', '💀 Free For All'], ['tdm', '🤝 Team Deathmatch'], ['gungame', '🔄 Gun Game'], ['duel1', '⚔️ Duel 1v1'], ['duel2', '⚔️ Duel 2v2']].map(([k, n]) => `<button class="qBtn" data-q="${k}">${n}</button>`).join('')}</div>
+    <div class="qGrid">${[['br', '🪂 Battle Royale'], ['br2', '👥 Battle Royale Duos'], ['ffa', '💀 Free For All'], ['tdm', '🤝 Team Deathmatch'], ['gungame', '🔄 Gun Game'], ['duel1', '⚔️ Duel 1v1'], ['duel2', '⚔️ Duel 2v2']].map(([k, n]) => `<button class="qBtn ${k.startsWith('br') ? 'br' : ''}" data-q="${k}">${n}</button>`).join('')}</div>
     <div class="twoCol">
       <div><div class="lbl">PRIVATE PARTY</div><button class="btn wide" id="mpCreate">＋ CREATE PARTY</button></div>
       <div><div class="lbl">JOIN WITH CODE</div><div class="row"><input id="mpCode" maxlength="6" placeholder="ABC123" autocomplete="off"><button class="btn" id="mpJoin">JOIN</button></div></div>
@@ -137,14 +145,14 @@ function renderParty() {
   title('👥 Party');
   const S = P.settings, M = MODES[S.mode], teams = net.teamsFor(S.mode), cap = net.teamCap();
   const votes = {}; for (const p of Object.values(P.players)) if (p.vote) votes[p.vote] = (votes[p.vote] || 0) + 1;
-  const col = (t) => { const ps = Object.entries(P.players).filter(([, p]) => p.team === t); const slots = []; const n = M.teams ? cap : Math.max(ps.length, S.size); for (let i = 0; i < n; i++) { const pl = ps[i]; slots.push(pl ? `<div class="ps ${pl[0] === G.myId ? 'me' : ''}"><span class="lv">${pl[1].lvl}</span>${esc(pl[1].name)}${pl[0] === P.hostId ? ' 👑' : ''} <small>${WEAPONS[pl[1].loadout?.primary]?.name || ''}</small></div>` : `<div class="ps empty">${S.bots ? '🤖 Bot' : 'Open'}</div>`); } return `<div class="pteam ${t}" data-t="${t}"><b>${t === 'ffa' ? 'PLAYERS' : t.toUpperCase() + ' TEAM'}</b>${slots.join('')}${M.teams ? '<small>click to join</small>' : ''}</div>`; };
+  const col = (t) => { const ps = Object.entries(P.players).filter(([, p]) => p.team === t); const slots = []; const n = M.teams ? cap : M.br ? ps.length : Math.max(ps.length, S.size); for (let i = 0; i < n; i++) { const pl = ps[i]; slots.push(pl ? `<div class="ps ${pl[0] === G.myId ? 'me' : ''}"><span class="lv">${pl[1].lvl}</span>${esc(pl[1].name)}${pl[0] === P.hostId ? ' 👑' : ''} <small>${WEAPONS[pl[1].loadout?.primary]?.name || ''}</small></div>` : `<div class="ps empty">${S.bots ? '🤖 Bot' : 'Open'}</div>`); } return `<div class="pteam ${t}" data-t="${t}"><b>${t === 'ffa' ? 'PLAYERS' : t.toUpperCase() + ' TEAM'}</b>${slots.join('')}${M.br && S.bots && S.size > ps.length ? `<div class="ps empty">🤖 +${S.size - ps.length} bots</div>` : ''}${M.teams ? '<small>click to join</small>' : ''}</div>`; };
   body().innerHTML = `
     <div class="codeRow"><span>PARTY CODE</span><b>${P.code}</b><button class="btn" id="pcopy">COPY</button>${!A.guest ? '<button class="btn" id="pinv">INVITE FRIENDS</button>' : ''}</div>
     <div class="pteams c${teams.length}">${teams.map(col).join('')}</div>
-    <div class="lbl">VOTE FOR A MAP</div>${mapPicker('pVote', P.players[G.myId]?.vote || '', votes)}
+    ${M.br ? `<div class="brInfo">🏝️ <b>The Island</b> — ${M.squad > 1 ? '<span>party members are teamed up in pairs.</span>' : '<span>everyone for themselves.</span>'}</div>` : `<div class="lbl">VOTE FOR A MAP</div>${mapPicker('pVote', P.players[G.myId]?.vote || '', votes)}`}
     ${P.isHost ? `
       <div class="lbl">MODE</div>${modePicker('hMode', S.mode)}
-      ${S.mode === 'duel' ? seg('hDuel', [['1', '1v1'], ['2', '2v2']], S.duelSize) : S.mode === 'tdm' ? seg('hTeam', [['2', '2v2'], ['3', '3v3'], ['4', '4v4']], S.teamSize) : `<div class="lbl">MATCH SIZE (with bots)</div>${seg('hSize', [['2', '2'], ['4', '4'], ['6', '6'], ['8', '8']], S.size)}`}
+      ${M.br ? `<div class="lbl">PLAYERS (bots fill the rest)</div>${seg('hBrSize', [['10', '10'], ['16', '16'], ['20', '20']], S.size)}` : S.mode === 'duel' ? seg('hDuel', [['1', '1v1'], ['2', '2v2']], S.duelSize) : S.mode === 'tdm' ? seg('hTeam', [['2', '2v2'], ['3', '3v3'], ['4', '4v4']], S.teamSize) : `<div class="lbl">MATCH SIZE (with bots)</div>${seg('hSize', [['2', '2'], ['4', '4'], ['6', '6'], ['8', '8']], S.size)}`}
       <div class="lbl">EMPTY SPOTS</div>${seg('hBots', [['1', 'Fill with bots'], ['0', 'Real players only']], S.bots ? '1' : '0')}
       ${S.bots ? seg('hDiff', Object.entries(BOT_DIFF).map(([k, d]) => [k, d.label]), S.diff) : ''}
       <div class="lbl">WHO CAN JOIN</div>${seg('hPub', [['0', '🔒 Private'], ['1', '🌍 Public']], S.public ? '1' : '0')}
@@ -154,10 +162,11 @@ function renderParty() {
   b.querySelector('#pcopy').onclick = async () => { try { await navigator.clipboard.writeText(P.code); toast('Code copied!'); } catch { toast('Code: ' + P.code); } };
   b.querySelector('#pinv')?.addEventListener('click', () => openPanel('friends'));
   b.querySelector('.pteams').onclick = (e) => { const t = e.target.closest('.pteam'); if (t && M.teams) { net.requestTeam(t.dataset.t); sfx.click(); } };
-  b.querySelector('#pVote').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; sfx.click(); const v = x.dataset.v === 'random' ? null : x.dataset.v; net.setMyPartyInfo({ vote: v }); if (!P.isHost && P.players[G.myId]) { P.players[G.myId].vote = v; renderParty(); } };
+  b.querySelector('#pVote')?.addEventListener('click', (e) => { const x = e.target.closest('button'); if (!x) return; sfx.click(); const v = x.dataset.v === 'random' ? null : x.dataset.v; net.setMyPartyInfo({ vote: v }); if (!P.isHost && P.players[G.myId]) { P.players[G.myId].vote = v; renderParty(); } });
   b.querySelector('#pLeave').onclick = async () => { await net.leaveParty(); openPanel('multi'); };
   if (P.isHost) {
-    b.querySelector('#hMode').onclick = (e) => { const x = e.target.closest('button'); if (x) net.setSettings({ mode: x.dataset.v }); };
+    b.querySelector('#hMode').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; const br = MODES[x.dataset.v]?.br; net.setSettings({ mode: x.dataset.v, ...(br && S.size < 10 ? { size: 16 } : !br && S.size > 8 ? { size: 6 } : {}) }); };
+    onSeg('hBrSize', v => net.setSettings({ size: +v }));
     onSeg('hDuel', v => net.setSettings({ duelSize: +v })); onSeg('hTeam', v => net.setSettings({ teamSize: +v })); onSeg('hSize', v => net.setSettings({ size: +v }));
     onSeg('hBots', v => net.setSettings({ bots: v === '1' })); onSeg('hDiff', v => net.setSettings({ diff: v })); onSeg('hPub', v => net.setSettings({ public: v === '1' }));
     b.querySelector('#pStart').onclick = hostStart;
@@ -169,13 +178,13 @@ function hostStart() {
   if (!S.bots && MODES[S.mode].teams && net.teamsFor(S.mode).some(t => !Object.values(P.players).some(p => p.team === t))) { toast('Both teams need a player (or turn on bots)'); return; }
   const msg = net.startPartyMatch(botGear); if (!msg) return; // bots get random loadouts before the roster is sent
   closePanel(); net.leaveHub();
-  startMatch({ online: true, hostId: G.myId, roster: msg.roster, mode: msg.mode, map: msg.map });
+  startMatch({ online: true, hostId: G.myId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed });
 }
 
 // ================= QUICK PLAY =================
 let quickMode = 'ffa', queuedAt = 0;
 async function renderQuick() {
-  const name = { ffa: '💀 Free For All', tdm: '🤝 Team Deathmatch', gungame: '🔄 Gun Game', duel1: '⚔️ Duel 1v1', duel2: '⚔️ Duel 2v2' }[quickMode];
+  const name = { br: '🪂 Battle Royale', br2: '👥 Battle Royale Duos', ffa: '💀 Free For All', tdm: '🤝 Team Deathmatch', gungame: '🔄 Gun Game', duel1: '⚔️ Duel 1v1', duel2: '⚔️ Duel 2v2' }[quickMode];
   title('⚡ Quick Play — ' + name);
   const Q = net.Q;
   if (Q.on && Q.mode !== quickMode) await net.leaveQueue();
@@ -186,7 +195,7 @@ async function renderQuick() {
     ${waited > 20 && Q.count <= 1 ? '<button class="btn wide" id="qBots">Nobody around — play vs bots instead</button>' : ''}
     <button class="btn ghost" id="qCancel">Cancel</button>`;
   body().querySelector('#qCancel').onclick = async () => { await net.leaveQueue(); openPanel('multi'); };
-  body().querySelector('#qBots')?.addEventListener('click', async () => { await net.leaveQueue(); solo.mode = quickMode.startsWith('duel') ? 'duel' : quickMode; solo.duel = quickMode === 'duel2' ? 2 : 1; startSolo(); });
+  body().querySelector('#qBots')?.addEventListener('click', async () => { await net.leaveQueue(); solo.mode = quickMode.startsWith('duel') ? 'duel' : quickMode;  solo.duel = quickMode === 'duel2' ? 2 : 1; startSolo(); });
   clearTimeout(renderQuick._t); renderQuick._t = setTimeout(() => { if (current === 'quick' && net.Q.on) renderQuick(); }, 1000);
 }
 async function onQuickGo({ code, host, ids, mode }) {
@@ -194,7 +203,7 @@ async function onQuickGo({ code, host, ids, mode }) {
   try {
     if (host) {
       const real = mode.startsWith('duel') ? 'duel' : mode;
-      await net.createParty(code, { mode: real, bots: true, diff: 'normal', quick: true, duelSize: mode === 'duel2' ? 2 : 1, teamSize: 4, size: 8 });
+      await net.createParty(code, { mode: real, bots: true, diff: 'normal', quick: true, duelSize: mode === 'duel2' ? 2 : 1, teamSize: 4, size: real.startsWith('br') ? 16 : 8 });
       const t0 = Date.now(); while (Object.keys(net.P.players).length < ids.length && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 250));
       net.setSettings({ mode: real }); hostStart();
     } else await net.joinParty(code);
@@ -206,7 +215,7 @@ let editSlot = 'primary';
 function renderLoadout() {
   title('🎒 Loadout');
   const lo = myLoadout();
-  const opts = Object.entries(WEAPONS).filter(([, w]) => w.slot === editSlot);
+  const opts = Object.entries(WEAPONS).filter(([, w]) => w.slot === editSlot && !w.brOnly);
   body().innerHTML = `
     <div class="loSlots">${SLOT_ORDER.map((s, i) => { const w = WEAPONS[lo[s]]; return `<button class="loSlot ${s === editSlot ? 'on' : ''}" data-s="${s}"><small>${i + 1} • <span>${s.toUpperCase()}</span></small><span>${w.icon}</span><b>${w.name}</b></button>`; }).join('')}</div>
     <div class="cards">${opts.map(([id, w]) => {
@@ -231,14 +240,15 @@ function renderLoadout() {
 let armW = 'ar';
 function renderArmory() {
   title('🔧 Armory');
-  const guns = Object.entries(WEAPONS).filter(([, w]) => !w.utility);
+  const guns = Object.entries(WEAPONS).filter(([, w]) => !w.utility && !w.brOnly);
   if (!WEAPONS[armW]) armW = 'ar';
   const W = WEAPONS[armW], gear = myGear(), g = gear[armW], lvl = weaponLevel(armW), own = owns('w:' + armW);
   const st = weaponStats(armW, g.att, lvl), next = lvl < MAX_WEAPON_LEVEL ? upgradeMult(lvl + 1) : null;
   body().innerHTML = `
     <div class="armTop"><div class="gunList">${guns.map(([id, w]) => `<button class="${id === armW ? 'on' : ''} ${owns('w:' + id) ? '' : 'locked'}" data-w="${id}">${w.icon} ${w.name}${weaponLevel(id) > 1 ? ` ★${weaponLevel(id)}` : ''}</button>`).join('')}</div>
     <div class="armMain">
-      <h3>${W.icon} ${W.name} ${own ? '' : '<span class="muted">(locked — unlock in Loadout)</span>'}</h3>
+      <h3>${W.icon} ${W.name} ${'★'.repeat(lvl)} ${own ? '' : '<span class="muted">(locked — unlock in Loadout)</span>'}</h3>
+      <div class="pvBox gunPv" id="pvBox"><span class="pvHint">Drag to spin</span></div>
       ${W.melee ? '' : `<div class="statRow"><span>Damage <b>${st.dmg.toFixed(0)}${W.pellets ? '×' + W.pellets : ''}</b></span><span>Fire rate <b>${W.rpm}</b></span><span>Mag <b>${st.mag}</b></span><span>Reload <b>${st.reload.toFixed(2)}s</b></span><span>Recoil <b>${st.recoil.toFixed(2)}</b></span><span>Range <b>${st.range.toFixed(0)}</b></span></div>`}
       <div class="lbl">UPGRADE LEVEL ${lvl}/${MAX_WEAPON_LEVEL} <span class="muted">— each level: +5% damage, −6% recoil, −5% reload</span></div>
       <div class="pips big">${Array.from({ length: MAX_WEAPON_LEVEL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>
@@ -248,6 +258,7 @@ function renderArmory() {
       <div class="lbl">🎨 CAMO</div>
       <div class="attRow">${Object.entries(CAMOS).map(([id, c]) => { const o = owns('c:' + id); return `<button class="att camo ${g.camo === id ? 'on' : ''} ${o ? '' : 'locked'}" data-camo="${id}"><i class="sw" style="background:${swatch(c)}"></i>${c.name}${o ? '' : ` <small>${cr(c.price)}</small>`}</button>`; }).join('')}</div>
     </div></div>`;
+  mountPreview($('pvBox')); showGun(armW, g);
   body().onclick = async (e) => {
     const w = e.target.closest('[data-w]'), at = e.target.closest('[data-slot]'), cm = e.target.closest('[data-camo]'), up = e.target.closest('#upBtn');
     try {
@@ -255,13 +266,13 @@ function renderArmory() {
       if (up) { await upgradeWeapon(armW); sfx.buy(); toast(`${W.name} upgraded to ★${weaponLevel(armW)}!`, 'good'); }
       if (at) {
         const id = at.dataset.a, slot = at.dataset.slot;
-        if (id && !owns('a:' + id)) { if (A.guest) return toast('Attachments need an account'); if (!(await ask(buyMsg(ATTACH[id].name, ATTACH[id].price, true), { yes: '🪙 ' + ATTACH[id].price }))) return; await buyItem('a:' + id); sfx.buy(); }
+        if (id && !owns('a:' + id)) { if (A.guest) return toast('Attachments need an account'); showGun(armW, { ...g, att: { ...g.att, [slot]: id } }); if (!(await ask(buyMsg(ATTACH[id].name, ATTACH[id].price, true), { yes: '🪙 ' + ATTACH[id].price }))) { showGun(armW, g); return; } await buyItem('a:' + id); sfx.buy(); }
         const gear2 = myGear(); gear2[armW].att = { ...gear2[armW].att }; if (id) gear2[armW].att[slot] = id; else delete gear2[armW].att[slot];
         await saveLoadout(myLoadout(), gear2); sfx.click();
       }
       if (cm) {
         const id = cm.dataset.camo;
-        if (!owns('c:' + id)) { if (A.guest) return toast('Camos need an account'); if (!(await ask(buyMsg(CAMOS[id].name, CAMOS[id].price, true), { yes: '🪙 ' + CAMOS[id].price }))) return; await buyItem('c:' + id); sfx.buy(); }
+        if (!owns('c:' + id)) { if (A.guest) return toast('Camos need an account'); showGun(armW, { ...g, camo: id }); if (!(await ask(buyMsg(CAMOS[id].name, CAMOS[id].price, true), { yes: '🪙 ' + CAMOS[id].price }))) { showGun(armW, g); return; } await buyItem('c:' + id); sfx.buy(); }
         const gear2 = myGear(); gear2[armW].camo = id; await saveLoadout(myLoadout(), gear2); sfx.click();
       }
       if (up || at || cm) { hooks.refreshGear?.(); hooks.refreshCard?.(); renderArmory(); }
@@ -273,22 +284,50 @@ function swatch(c) { if (c.tex === 'stars') return 'linear-gradient(135deg,#120a
 
 // ================= LOCKER (hats, name colours, emotes) =================
 let lockTab = 'outfit';
+let tryOn = null; // { id, kind } being tried on in the Locker (not bought or equipped yet)
 function renderLocker() {
   title('🎩 Locker');
   const look = myLook(), items = Object.entries(COSMETICS).filter(([, c]) => c.kind === lockTab);
-  body().innerHTML = `<p class="muted">${A.guest ? 'Guests can only use the free ones.' : `You have <b class="coins">${cr(credits())}</b>`} ${lockTab === 'emote' ? 'Press <b>X</b> in the lobby to emote.' : ''}</p>
-    ${seg('lkTab', [['outfit', '🧍 Outfits'], ['skin', '🎩 Hats'], ['name', '🏷️ Name colours'], ['emote', '🕺 Emotes']], lockTab)}${lockTab === 'outfit' ? '<p class="muted small">In team modes your shirt shows your team colour.</p>' : ''}
-    <div class="cards" style="margin-top:10px">${items.map(([id, c]) => {
-      const o = owns('s:' + id), on = lockTab !== 'emote' && look[lockTab] === id;
-      const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
-      return `<div class="card ${on ? 'eq' : ''}"><div class="cIco">${c.icon}</div><b>${c.name}</b>${st}</div>`;
-    }).join('')}</div>`;
-  onSeg('lkTab', v => { lockTab = v; renderLocker(); });
+  if (tryOn && COSMETICS[tryOn]?.kind !== lockTab) tryOn = null;
+  const tc = tryOn ? COSMETICS[tryOn] : null;
+  const tryLook = tc && tc.kind !== 'emote' ? { ...look, [tc.kind]: tryOn } : look;
+  const tryOwned = tc ? owns('s:' + tryOn) : true, tryOnNow = tc && tc.kind !== 'emote' && look[tc.kind] === tryOn;
+  const tryBtn = !tc ? '' : tryOnNow ? '<span class="price owned">EQUIPPED</span>'
+    : tryOwned ? (tc.kind === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn buy" data-eq="${tryOn}">EQUIP</button>`)
+    : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn buy" data-buy="${tryOn}">${cr(tc.price)}</button>`;
+  body().innerHTML = `<div class="lockWrap">
+    <div class="pvCol">
+      <div class="pvBox" id="pvBox"><span class="pvHint">Drag to spin</span></div>
+      <div class="pvBar">${tc ? `<div><small class="muted">Trying on</small><b>${tc.icon} ${tc.name}</b></div><div class="row">${tryBtn}<button class="btn ghost sm" id="pvReset">↺</button></div>` : '<small class="muted">Click any item to try it on</small>'}</div>
+    </div>
+    <div class="lockList">
+      <p class="muted small">${A.guest ? 'Guests can only use the free ones.' : `You have <b class="coins">${cr(credits())}</b>`} ${lockTab === 'emote' ? 'Press <b>X</b> in the lobby to emote.' : ''}</p>
+      ${seg('lkTab', [['outfit', '🧍 Outfits'], ['skin', '🎩 Hats'], ['name', '🏷️ Name colours'], ['emote', '🕺 Emotes']], lockTab)}${lockTab === 'outfit' ? '<p class="muted small">In team modes your shirt shows your team colour.</p>' : ''}
+      <div class="cards lockCards">${items.map(([id, c]) => {
+        const o = owns('s:' + id), on = lockTab !== 'emote' && look[lockTab] === id;
+        const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
+        const sw = c.kind === 'outfit' ? `<i class="ofSw" style="background:linear-gradient(180deg,${hx(c.shirt)} 0 55%,${hx(c.pants)} 55%)"></i>` : c.kind === 'name' ? `<i class="ofSw" style="background:${c.color || '#fff'}"></i>` : '';
+        return `<div class="card tryCard ${on ? 'eq' : ''} ${tryOn === id ? 'trying' : ''}" data-try="${id}"><div class="cIco">${sw || c.icon}</div><b>${c.name}</b>${st}</div>`;
+      }).join('')}</div>
+    </div></div>`;
+  mountPreview($('pvBox'));
+  const lo = myLoadout();
+  showAvatar(tryLook, { name: G.name, held: lo.primary, gear: myGear(), emote: tc?.kind === 'emote' ? tryOn : null });
+  onSeg('lkTab', v => { lockTab = v; tryOn = null; renderLocker(); });
   body().onclick = async (e) => {
-    const eq = e.target.closest('[data-eq]'), buy = e.target.closest('[data-buy]');
+    const eq = e.target.closest('[data-eq]'), buy = e.target.closest('[data-buy]'), tr_ = e.target.closest('[data-try]');
     try {
-      if (eq) { await equipCosmetic(eq.dataset.eq); sfx.click(); }
-      else if (buy) { const c = COSMETICS[buy.dataset.buy]; if (!(await ask(buyMsg(c.name, c.price), { yes: '🪙 ' + c.price }))) return; await buyItem('s:' + buy.dataset.buy); sfx.buy(); toast(c.name + ' unlocked!', 'good'); }
+      if (e.target.closest('#pvReset')) { tryOn = null; sfx.click(); renderLocker(); return; }
+      if (eq) { await equipCosmetic(eq.dataset.eq); sfx.click(); tryOn = null; }
+      else if (buy) {
+        const id = buy.dataset.buy, c = COSMETICS[id];
+        if (tryOn !== id) { tryOn = id; renderLocker(); }       // show it on you while you decide
+        if (!(await ask(buyMsg(c.name, c.price), { yes: '🪙 ' + c.price }))) return;
+        await buyItem('s:' + id); sfx.buy(); toast(c.name + ' unlocked!', 'good');
+        if (c.kind !== 'emote') await equipCosmetic(id);        // wear it straight away
+        tryOn = null;
+      }
+      else if (tr_) { tryOn = tr_.dataset.try === tryOn ? null : tr_.dataset.try; sfx.click(); renderLocker(); return; }
       else return;
       hooks.refreshGear?.(); hooks.refreshCard?.(); renderLocker();
     } catch (err) { sfx.deny(); toast(err.message); }
@@ -391,7 +430,7 @@ function renderAccount() {
 // ================= SETTINGS =================
 const CONTROLS = [['W A S D', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
   ['C / Ctrl', 'Crouch / slide (while sprinting)'], ['Space', 'Jump'], ['R', 'Reload'], ['1 2 3 4 / Wheel', 'Switch weapon'], ['Q', 'Last weapon'],
-  ['E', 'Throw utility'], ['P', 'Switch camera (1st / 3rd person)'], ['Tab', 'Scoreboard'], ['T', 'Chat'], ['X', 'Emotes (lobby)'], ['M', 'Mute'], ['B', 'Fullscreen'], ['Esc', 'Free your mouse']];
+  ['E', 'Throw utility'], ['P', 'Switch camera (1st / 3rd person)'], ['F', 'Pick up (hold: open chests)'], ['Q', 'Build mode (Battle Royale)'], ['G', 'Drop the item you hold'], ['I', 'Inventory (drag to reorder)'], ['Tab', 'Scoreboard'], ['T', 'Chat'], ['X', 'Emotes (lobby)'], ['M', 'Mute'], ['B', 'Fullscreen'], ['Esc', 'Free your mouse']];
 function renderSettings() {
   title('⚙️ Settings');
   const s = G.settings;
@@ -417,11 +456,24 @@ function renderSettings() {
 
 // ================= ADMIN =================
 let adQ = '', adSel = null;
+// one-click admin tools (work on yourself or on any player)
+const QUICK = [['coins', '💰', '+1,000,000 coins'], ['unlock', '🔓', 'Unlock everything'], ['max', '⭐', 'Max all guns (★5)'], ['all', '👑', 'All of the above']];
+async function quickTool(uid, k, self) {
+  const ch = k === 'coins' ? { add_credits: 1000000 } : k === 'unlock' ? { unlock_all: true } : k === 'max' ? { max_weapons: true } : { add_credits: 1000000, unlock_all: true, max_weapons: true };
+  try {
+    await adminArena(uid, ch); sfx.buy();
+    toast(k === 'coins' ? '+1,000,000 coins!' : k === 'unlock' ? 'Everything unlocked!' : k === 'max' ? 'All guns are ★5!' : 'Coins, every item and ★5 guns!', 'good');
+    if (self) { await refreshProfile(); hooks.refreshGear?.(); hooks.refreshCard?.(); } else renderAdmin();
+  } catch (err) { toast(err.message); }
+}
 async function renderAdmin() {
   title('🛠️ Admin');
   if (!isAdmin()) { body().innerHTML = '<p class="muted">Admins only.</p>'; return; }
-  body().innerHTML = `<div class="row"><input id="adQ" placeholder="Search username" value="${esc(adQ)}"><button class="btn" id="adGo">SEARCH</button></div><div class="list" id="adList"><div class="muted small">Searching…</div></div><div id="adUser"></div>`;
+  body().innerHTML = `<div class="adQuick"><div class="lbl">⚡ QUICK TOOLS — FOR YOU</div>
+    <div class="qTools">${QUICK.map(([k, ic, n]) => `<button class="qTool" data-self="${k}"><span>${ic}</span>${n}</button>`).join('')}</div></div>
+    <div class="lbl">PLAYERS</div><div class="row"><input id="adQ" placeholder="Search username" value="${esc(adQ)}"><button class="btn" id="adGo">SEARCH</button></div><div class="list" id="adList"><div class="muted small">Searching…</div></div><div id="adUser"></div>`;
   const b = body(); const go = () => { adQ = b.querySelector('#adQ').value.trim(); renderAdmin(); };
+  b.querySelectorAll('[data-self]').forEach(x => x.onclick = () => quickTool(A.user.id, x.dataset.self, true));
   b.querySelector('#adGo').onclick = go; b.querySelector('#adQ').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   let users; try { users = await adminFind(adQ); } catch (err) { $('adList').innerHTML = `<div class="muted small">${esc(err.message)}</div>`; return; }
   if (current !== 'admin') return;
@@ -433,14 +485,16 @@ async function showUser(u) {
   const el = $('adUser'); if (!el || !u) return;
   let f = null; try { f = await adminArenaGet(u.id); } catch {}
   el.innerHTML = `<div class="adCard"><b class="pName">${esc(u.username)}</b>
-    <p class="small">Arena: level ${f?.level ?? 1} • ${f?.xp ?? 0} XP • ${cr(f?.credits ?? 0)} • ${f?.kills ?? 0} kills • ${f?.matches ?? 0} matches</p>
+    <p class="small">Arena: level ${f?.level ?? 1} • ${f?.xp ?? 0} XP • ${cr(f?.credits ?? 0)} • ${(f?.owned || []).length} items • ${f?.kills ?? 0} kills • ${f?.matches ?? 0} matches</p>
     <div class="lbl">RESET PASSWORD (works for both games)</div><div class="row"><input id="adPw" placeholder="New password (6+ characters)"><button class="btn buy" id="adPwGo">SET</button></div>
     <p class="muted small">Tell the player their username and this new password.</p>
-    <div class="lbl">CREDITS / XP</div><div class="row"><input id="adCr" type="number" placeholder="Credits (+/-)"><input id="adXp" type="number" placeholder="XP (+/-)"><button class="btn" id="adGive">APPLY</button></div>
+    <div class="lbl">⚡ QUICK TOOLS</div><div class="qTools">${QUICK.map(([k, ic, n]) => `<button class="qTool sm" data-q="${k}"><span>${ic}</span>${n}</button>`).join('')}</div>
+    <div class="lbl">COINS / XP</div><div class="row"><input id="adCr" type="number" placeholder="Coins (+/-)"><input id="adXp" type="number" placeholder="XP (+/-)"><button class="btn" id="adGive">APPLY</button></div>
     <div class="lbl">UNLOCK ITEM</div><div class="row"><select id="adItem">${[...Object.entries(WEAPONS).filter(([, w]) => w.price).map(([k, w]) => [`w:${k}`, `${w.icon} ${w.name}`]), ...Object.entries(ATTACH).filter(([, a]) => a.price).map(([k, a]) => [`a:${k}`, `${a.icon} ${a.name}`]), ...Object.entries(CAMOS).filter(([, c]) => c.price).map(([k, c]) => [`c:${k}`, `🎨 ${c.name} camo`]), ...Object.entries(COSMETICS).filter(([, c]) => c.price).map(([k, c]) => [`s:${k}`, `${c.icon} ${c.name}`])].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><button class="btn" id="adItemGo">GIVE</button></div>
     <div class="lbl">WEAPON LEVEL</div><div class="row"><select id="adW">${Object.entries(WEAPONS).filter(([, w]) => !w.utility).map(([k, w]) => `<option value="${k}">${w.name}</option>`).join('')}</select><select id="adWl">${[1, 2, 3, 4, 5].map(l => `<option>${l}</option>`).join('')}</select><button class="btn" id="adWGo">SET</button></div>
     <div class="row" style="margin-top:12px"><button class="btn ${u.banned ? '' : 'danger'}" id="adBan">${u.banned ? 'Unban' : 'Ban player'}</button><button class="btn" id="adAdm">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></div>`;
   const run = async (fn, msg) => { try { await fn(); toast(msg, 'good'); renderAdmin(); } catch (err) { toast(err.message); } };
+  el.querySelectorAll('[data-q]').forEach(x => x.onclick = () => quickTool(u.id, x.dataset.q, u.id === A.user?.id));
   el.querySelector('#adPwGo').onclick = () => { const pw = el.querySelector('#adPw').value; if (pw.length < 6) return toast('At least 6 characters'); run(() => adminSetPassword(u.id, pw), `Password for ${u.username} changed`); };
   el.querySelector('#adGive').onclick = () => run(() => adminArena(u.id, { add_credits: +el.querySelector('#adCr').value || 0, add_xp: +el.querySelector('#adXp').value || 0 }), 'Updated');
   el.querySelector('#adItemGo').onclick = () => run(() => adminArena(u.id, { give_item: el.querySelector('#adItem').value }), 'Item given');

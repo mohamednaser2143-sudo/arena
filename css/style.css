@@ -338,3 +338,91 @@ tr.dead td{opacity:.5}
 .ctlGrid kbd{justify-self:start;padding:4px 8px;border-radius:6px;background:#0c1828;border:1px solid #33506f;border-bottom-width:3px;font:800 12px monospace;color:#fff;white-space:nowrap}
 .btn.danger{background:#a3202f}
 #topBar i{font-style:normal}
+
+/* ===== v1.2: 3D try-on preview + admin quick tools ===== */
+.lockWrap{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:14px;align-items:start}
+.pvCol{position:sticky;top:0;display:flex;flex-direction:column;gap:8px}
+.pvBox{position:relative;height:360px;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#24405f 0,#0c1626 70%);border:1px solid #ffffff1c;cursor:grab}
+.pvBox:active{cursor:grabbing}
+.pvBox canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.pvHint{position:absolute;left:10px;bottom:8px;z-index:2;font-size:11px;color:#9fb0c4;pointer-events:none}
+.gunPv{height:210px;margin:6px 0 4px}
+.pvBar{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:46px;padding:8px 10px;border-radius:12px;background:#0c1828}
+.pvBar b{display:block;font-size:15px}
+.pvBar .row{gap:6px;flex-wrap:nowrap}
+.lockCards{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))!important}
+.tryCard{cursor:pointer;transition:transform .1s,outline-color .1s}
+.tryCard:hover{transform:translateY(-2px)}
+.tryCard.trying{outline:2px dashed #ffd34e;outline-offset:1px}
+.ofSw{display:inline-block;width:34px;height:40px;border-radius:8px;border:2px solid #ffffff33}
+.adQuick{padding:10px;border-radius:12px;background:linear-gradient(135deg,#2a1530,#18233a);border:1px solid #ffd34e44;margin-bottom:10px}
+.qTools{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.qTool{display:flex;align-items:center;gap:8px;min-height:46px;padding:8px 12px;border:1px solid #ffd34e66;border-radius:11px;background:#1a1426;color:#fff;font-weight:800;cursor:pointer;text-align:left}
+.qTool span{font-size:20px}.qTool:hover{background:#3a2440}
+.qTool.sm{min-height:40px;font-size:12px}
+@media(max-width:700px){.lockWrap{grid-template-columns:1fr}.pvCol{position:static}.pvBox{height:260px}}
+
+/* ===== v1.3: Battle Royale ===== */
+.hpBox{flex-direction:column;align-items:stretch;gap:6px}
+.hpRow{display:flex;align-items:center;gap:10px}
+.arIco{font-size:18px;width:22px;text-align:center}
+#arNum{font:900 20px monospace;min-width:56px;color:#8fc3ff}
+.hpBar.ar{height:8px;background:#0d1e36}
+#arFill{height:100%;width:0;background:linear-gradient(90deg,#2f6fd0,#7ab8ff);transition:width .15s}
+#brHud{display:none;position:fixed;right:14px;top:56px;width:200px;height:200px;border-radius:14px;overflow:hidden;border:2px solid #ffffff44;box-shadow:0 6px 20px #0008;background:#0008}
+#brMap{width:100%;height:100%;display:block}
+#brPrompt{display:none;position:fixed;left:50%;top:62%;transform:translateX(-50%);padding:9px 14px;border-radius:12px;background:#08111ddd;border:1px solid #ffffff22;font-size:15px;white-space:nowrap}
+#brPrompt kbd{display:inline-block;padding:2px 8px;margin-right:6px;border-radius:6px;background:#fff;color:#000;font:900 13px monospace}
+#brSpec{display:none;position:fixed;left:50%;bottom:110px;transform:translateX(-50%);padding:8px 14px;border-radius:12px;background:#08111ddd;font-size:14px;white-space:nowrap}
+#brSpec small{color:#9fb0c4}
+#stormFx{position:fixed;inset:0;pointer-events:none;z-index:26;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 50%,transparent 45%,#7a2aff99 100%)}
+.endBtns{justify-content:center;gap:10px;margin-top:12px}
+#endTitle small{font-size:.5em;color:#9fb0c4}
+.modePick button[data-v=br],.modePick button[data-v=br2]{border-color:#ffb13b88;background:linear-gradient(135deg,#2a1a0a,#0d1a2b)}
+.qBtn.br{background:linear-gradient(135deg,#ff7a18,#ff3d5a)}
+
+/* ===== v1.4: Fortnite-style hotbar, inventory, chests, building ===== */
+.isBR #slots{gap:5px}
+#slots .sl.hb{min-width:74px;width:74px;height:74px}
+#slots .sl.hb.empty{opacity:.45;border-style:dashed}
+#slots .sl.hb.on{transform:translateY(-6px)}
+#matsBox{display:none;position:fixed;right:18px;bottom:100px;gap:6px;flex-direction:column;align-items:flex-end}
+.isBR #matsBox{display:flex}
+.isBR .ammoBox{bottom:100px;right:110px}
+#matsBox .mt{display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:8px;background:#08111dcc;border:1px solid #ffffff1c;font-size:15px}
+#matsBox .mt b{font:900 15px monospace;min-width:34px;text-align:right}
+#matsBox .mt.on{border-color:#ffd34e}
+#matsBox .boostTag{padding:3px 9px;border-radius:8px;background:#0a3a4a;border:1px solid #18e0ff;color:#8ff4ff;font-weight:900}
+.matPop{position:absolute;right:100%;margin-right:8px;bottom:0;font-weight:900;color:#ffe08a;text-shadow:0 2px 3px #000;animation:mp .9s forwards;white-space:nowrap}
+@keyframes mp{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-30px)}}
+#invBtn{display:none;position:fixed;left:18px;bottom:96px;z-index:31;pointer-events:auto;border:1px solid #ffffff2a;border-radius:10px;padding:7px 11px;background:#08111dcc;color:#fff;font-weight:800;cursor:pointer}
+.isBR #invBtn{display:block}
+#invBtn kbd,.bp small,.invSlot .n{font:800 10px monospace;color:#9fb0c4}
+#invPanel .panel.invP{width:min(720px,96vw)}
+.invSlots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.invSlot{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:150px;padding:12px 8px;border-radius:14px;border:2px solid #33506f;background:#0d1a2b;text-align:center;cursor:grab;user-select:none}
+.invSlot .ic{font-size:34px;line-height:1.1}
+.invSlot b{font-size:13px}
+.invSlot small{font-size:11px;color:#9fb0c4}
+.invSlot .n{position:absolute;left:8px;top:6px}
+.invSlot.empty{border-style:dashed;opacity:.7;cursor:default}
+.invSlot.locked{cursor:not-allowed;background:#121a24}
+.invSlot.on{box-shadow:0 0 0 2px #fff4}
+.invSlot.over{outline:3px dashed #ffd34e;outline-offset:2px}
+.invSlot.picked{outline:3px solid #ffd34e}
+.invSlot.dragging{opacity:.4}
+.invSlot .miniBtn{margin-top:auto}
+.invMats{display:flex;gap:10px;flex-wrap:wrap}
+.invMat{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#0c1828;font-size:20px}
+.invMat b{font:900 16px monospace}.invMat span{font-size:12px;color:#9fb0c4}
+.armorRow{margin-top:10px;display:inline-flex}
+.holdBar{display:block;height:5px;margin-top:6px;border-radius:3px;background:#ffffff22;overflow:hidden}
+.holdBar i{display:block;height:100%;background:#ffd34e}
+#buildBar{display:none;position:fixed;left:50%;bottom:110px;transform:translateX(-50%);padding:8px 10px;border-radius:14px;background:#08111ddd;border:1px solid #3da0ff66;text-align:center}
+.bpTitle{font-weight:900;font-size:13px;color:#8fc8ff;margin-bottom:6px}.bpTitle small{color:#9fb0c4;font-weight:600}
+.bpRow{display:flex;gap:6px}
+.bp{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:58px;border-radius:10px;border:2px solid #33506f;background:#0d1a2b;font-size:20px}
+.bp span{font-size:10px;font-weight:800}.bp small{position:absolute;left:5px;top:2px}
+.bp.on{border-color:#3da0ff;background:#123a66}
+.bp.mat{width:78px;border-color:#ffd34e88}.bp.mat b{font:900 12px monospace}
+@media(max-width:700px){.invSlots{grid-template-columns:repeat(3,minmax(0,1fr))}#slots .sl.hb{min-width:56px;width:56px;height:60px}}

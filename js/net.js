@@ -85,7 +85,7 @@ export function authorityId(hostId) {
   return ids.sort()[0];
 }
 export const teamsFor = (mode) => MODES[mode]?.teams ? ['red', 'blue'] : ['ffa'];
-export const teamCap = () => { const S = P.settings; return S.mode === 'duel' ? S.duelSize : S.mode === 'tdm' ? S.teamSize : 8; };
+export const teamCap = () => { const S = P.settings; return S.mode === 'duel' ? S.duelSize : S.mode === 'tdm' ? S.teamSize : MODES[S.mode]?.br ? 20 : 8; };
 
 // what a player tells the party host about themselves (checked so nobody can send junk)
 function cleanInfo(p) {
@@ -195,12 +195,17 @@ export function startPartyMatch(decorateBot = null) {
     if (MODES[S.mode].teams) { for (const t of ['red', 'blue']) while (roster.filter(r => r.team === t).length < teamCap()) add(t); }
     else while (roster.length < Math.max(2, S.size)) add('ffa');
   }
+  // Battle Royale Duos: party members are paired up first, then bots fill the rest of the teams
+  if (MODES[S.mode].br && MODES[S.mode].squad > 1) {
+    const humans = roster.filter(r => !r.bot), bots = roster.filter(r => r.bot);
+    [...humans, ...bots].forEach((r, i) => { r.team = 't' + (Math.floor(i / 2) + 1); });
+  }
   if (decorateBot) for (const r of roster) if (r.bot) Object.assign(r, decorateBot(r.diff));
   P.status = 'playing';
   const tally = {}; for (const p of Object.values(P.players)) if (p.vote) tally[p.vote] = (tally[p.vote] || 0) + 1;
   const top = Math.max(0, ...Object.values(tally)), best = Object.keys(tally).filter(k => tally[k] === top);
   const map = best.length ? best[Math.floor(Math.random() * best.length)] : MAP_KEYS[Math.floor(Math.random() * MAP_KEYS.length)];
-  const msg = { roster, hostId: G.myId, mode: S.mode, map, quick: !!S.quick };
+  const msg = { roster, hostId: G.myId, mode: S.mode, map: MODES[S.mode].br ? 'island' : map, quick: !!S.quick, seed: Math.floor(Math.random() * 1e9) };
   setHubMeta({ pc: null, pn: null, pm: null, pcap: null });
   sendOn(party, 'start', msg);
   return msg;
@@ -248,7 +253,7 @@ function onPartyLeave(id) {
 // tells the group to join it. Empty teams are filled with bots.
 let queue = null, qTimer = null;
 export const Q = { on: false, count: 0, left: 0, deadline: 0, mode: 'ffa' };
-const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4 };
+const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4, br: 20, br2: 20 };
 export const queueEvents = { onUpdate: null, onGo: null };
 function qMembers() {
   try { return Object.entries(queue?.presenceState() || {}).map(([id, a]) => ({ id, ...(a[0] || {}) })).sort((x, y) => (x.t - y.t) || (x.id < y.id ? -1 : 1)); } catch { return []; }
@@ -273,7 +278,7 @@ function qEval() {
   const list = qMembers(); Q.count = list.length;
   if (list[0]?.id === G.myId && list.length >= 2) {
     const now = Date.now();
-    if (!Q.deadline) Q.deadline = now + (Q.mode.startsWith('duel') ? 4000 : 12000);
+    if (!Q.deadline) Q.deadline = now + (Q.mode.startsWith('duel') ? 4000 : Q.mode.startsWith('br') ? 20000 : 12000);
     Q.left = Math.max(0, Math.ceil((Q.deadline - now) / 1000));
     sendOn(queue, 'qtick', { left: Q.left });
     const max = QMAX[Q.mode] || 8;

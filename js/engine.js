@@ -77,6 +77,10 @@ export function applyTheme(th) {
   const u = sky.material.uniforms;
   u.top.value.setHex(th.sky[0]); u.mid.value.setHex(th.sky[1]); u.low.value.setHex(th.sky[2]);
   G.scene.fog.color.setHex(th.fog);
+  // view distance: big maps (the BR island) use closer fog so far-away buildings aren't drawn
+  G.scene.fog.near = th.fogNear ?? 220; G.scene.fog.far = th.fogFar ?? 720;
+  G.camera.far = (th.fogFar ?? 720) + 120; G.camera.updateProjectionMatrix();
+  sky.scale.setScalar(Math.min(1, (G.camera.far - 30) / 1200)); // keep the sky dome inside the view distance
   G.sun.color.setHex(th.sun); hemi.color.setHex(th.hemi[0]); hemi.groundColor.setHex(th.hemi[1]);
   clouds.visible = th.clouds != null;
   if (th.clouds != null) for (const c of clouds.children) for (const b of c.children) b.material.color.setHex(th.clouds);

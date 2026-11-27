@@ -5,7 +5,7 @@
 // ============================================================
 export const SUPABASE_URL = 'https://peztvgqqsffcztdfqchx.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlenR2Z3Fxc2ZmY3p0ZGZxY2h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MTIyOTEsImV4cCI6MjExMTA4ODI5MX0.jSOjHRIFnxLFZgnlTQRJKFEBjm3ybPrP9CD02a_0rsw';
-export const VERSION = '1.1';
+export const VERSION = '1.4';
 // PREVIEW = true builds the offline demo: no Supabase, everything unlocked, upgrades saved on this device
 export const PREVIEW = false;
 export const GAME_NAME = 'BASEPLATE ARENA';
@@ -50,6 +50,9 @@ export const WEAPONS = {
   flash:    { name: 'Flashbang',     slot: 'utility', icon: '⚡', dmg: 0, utility: 'flash', count: 2, model: 'flash', price: 200, desc: 'Blinds everyone looking at it.' },
   smoke:    { name: 'Smoke Grenade', slot: 'utility', icon: '💨', dmg: 0, utility: 'smoke', count: 2, model: 'smoke', price: 200, desc: 'Blocks vision for 10 seconds.' },
   medkit:   { name: 'Medkit',        slot: 'utility', icon: '❤️', dmg: 0, utility: 'heal', count: 1, model: 'medkit', price: 300, desc: 'Heals 60 health over 2 seconds.' },
+  // Battle Royale only (never in the shop)
+  pickaxe:  { name: 'Pickaxe',       slot: 'melee', icon: '⛏️', dmg: 20, melee: true, rpm: 130, reach: 7, speed: 1.1, model: 'pickaxe', price: 0, brOnly: true, desc: 'Harvests wood. Can\'t be dropped.' },
+  overdrive:{ name: 'Overdrive Grenade', slot: 'utility', icon: '🌀', dmg: 0, utility: 'overdrive', count: 2, model: 'overdrive', price: 0, brOnly: true, desc: 'Launches everyone nearby into the air and gives a speed boost.' },
 };
 export const SLOT_ORDER = ['primary', 'secondary', 'melee', 'utility'];
 export const DEFAULT_LOADOUT = { primary: 'ar', secondary: 'pistol', melee: 'knife', utility: 'grenade' };
@@ -106,6 +109,42 @@ export const MODES = {
   tdm:     { name: 'Team Deathmatch', icon: '🤝', desc: 'Red vs Blue. First team to 40 kills.', teams: true, time: 420, limit: 40, max: 8, respawn: 3 },
   gungame: { name: 'Gun Game', icon: '🔄', desc: 'Every kill gives you a new weapon. First to 25 kills wins. Knife kills set people back!', teams: false, time: 600, limit: 25, max: 8, respawn: 2.5 },
   duel:    { name: 'Duels', icon: '⚔️', desc: '1v1 or 2v2 rounds. No respawns in a round. First to 5 rounds.', teams: true, rounds: 5, max: 4, respawn: 0 },
+  br:      { name: 'Battle Royale', icon: '🪂', desc: 'Drop in, loot guns, outrun the storm. Last one standing wins.', teams: false, br: true, squad: 1, max: 20, respawn: 0 },
+  br2:     { name: 'Battle Royale Duos', icon: '👥', desc: 'Battle Royale in teams of two. Last team standing wins.', teams: false, br: true, squad: 2, max: 20, respawn: 0 },
+};
+
+// ---------- BATTLE ROYALE ----------
+// loot rarity → upgrade level + attachments the gun comes with
+export const RARITY = [
+  { name: 'Common',    color: 0xb8c0cc, css: '#b8c0cc', lvl: 1 },
+  { name: 'Rare',      color: 0x3d8bff, css: '#3d8bff', lvl: 2 },
+  { name: 'Epic',      color: 0xb04dff, css: '#b04dff', lvl: 4 },
+  { name: 'Legendary', color: 0xffb020, css: '#ffb020', lvl: 5 },
+];
+// guns that can drop (weighted) — melee stays whatever you brought
+export const BR_LOOT_GUNS = [['ar', 10], ['smg', 9], ['shotgun', 8], ['pistol', 8], ['revolver', 5], ['uzi', 6], ['burst', 6], ['dmr', 5], ['sniper', 4], ['lmg', 3], ['rpg', 2]];
+export const BR_LOOT_UTIL = [['grenade', 5], ['medkit', 6], ['overdrive', 4], ['smoke', 2], ['flash', 2]];
+// building: grid size, pieces, materials (hp + look)
+export const BUILD = {
+  cell: 8, cost: 10,
+  pieces: [{ id: 'wall', name: 'Wall', icon: '🧱' }, { id: 'floor', name: 'Floor', icon: '⬛' }, { id: 'ramp', name: 'Ramp', icon: '📐' }, { id: 'cone', name: 'Roof', icon: '🔺' }],
+  mats: { wood: { name: 'Wood', icon: '🪵', hp: 150, color: 0xb98a52 }, stone: { name: 'Stone', icon: '🪨', hp: 300, color: 0x9aa0a8 }, metal: { name: 'Metal', icon: '🔩', hp: 450, color: 0x7f8c9a } },
+};
+// Battle Royale hotbar: slot 1 is the pickaxe (can't drop it), slots 2-5 hold anything
+export const HOTBAR = ['h1', 'h2', 'h3', 'h4', 'h5'];
+export const STACK = { medkit: 3, grenade: 6, flash: 6, smoke: 6, overdrive: 4 };
+export const BR = {
+  players: 16,            // default lobby size (players + bots)
+  dropHeight: 170,        // everyone glides in from here
+  glideFall: 24, glideSpeed: 34, diveFall: 60,
+  radius: 360,            // island radius (the storm starts outside it)
+  armorMax: 100,
+  matsMax: 999, buildCost: 10,
+  // pickaxe hits: which material each kind of object gives, and how much per hit (each object runs dry eventually)
+  harvest: { tree: ['wood', 12], crate: ['wood', 15], house: ['stone', 9], rock: ['stone', 12], metal: ['metal', 10] }, harvestCap: 90,
+  chestHold: 1.0,         // seconds you hold F to open a chest
+  // storm: wait (s), shrink time (s), radius after this phase, damage/sec outside
+  phases: [[80, 45, 240, 2], [45, 40, 160, 3], [35, 35, 100, 5], [30, 30, 60, 8], [25, 25, 32, 11], [20, 20, 12, 15], [15, 25, 0, 20]],
 };
 // Gun Game ladder: 25 kills = 25 weapons (last one is the knife)
 export const GUN_GAME = ['ar', 'burst', 'smg', 'lmg', 'shotgun', 'dmr', 'sniper', 'rpg', 'uzi', 'revolver', 'ar', 'smg', 'burst', 'shotgun', 'dmr', 'sniper', 'lmg', 'uzi', 'pistol', 'revolver', 'shotgun', 'sniper', 'pistol', 'revolver', 'knife'];
@@ -117,7 +156,7 @@ export const BOT_DIFF = {
   hard:   { label: 'Hard',   react: 260, aim: 1.4, track: 6.5, xp: 1.5, hs: .3,  strafe: 1 },
   insane: { label: 'Insane', react: 150, aim: .7,  track: 10,  xp: 2,   hs: .45, strafe: 1.2 },
 };
-export const BOT_NAMES = ['Viper', 'Ghost', 'Rogue', 'Blitz', 'Nova', 'Echo', 'Havoc', 'Raven', 'Jinx', 'Talon', 'Kodiak', 'Pyro', 'Zero', 'Atlas', 'Onyx', 'Sable'];
+export const BOT_NAMES = ['Viper', 'Ghost', 'Rogue', 'Blitz', 'Nova', 'Echo', 'Havoc', 'Raven', 'Jinx', 'Talon', 'Kodiak', 'Pyro', 'Zero', 'Atlas', 'Onyx', 'Sable', 'Falcon', 'Ember', 'Frost', 'Wraith', 'Bolt', 'Cobra', 'Drift', 'Fang', 'Hex', 'Lynx', 'Nyx', 'Orbit', 'Quill', 'Rook'];
 
 export const levelNeed = (l) => 120 + (l - 1) * 45;
 

@@ -65,6 +65,15 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
     muzzleZ = -3.5;
   } else if (m === 'bat') {
     const bat = new THREE.Mesh(new THREE.CylinderGeometry(.18, .08, 3, 10), wood); bat.rotation.x = Math.PI / 2; bat.position.z = -1.2; g.add(bat); muzzleZ = -2.7;
+  } else if (m === 'pickaxe') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.09, .11, 2.6, 8), wood); handle.rotation.x = Math.PI / 2; handle.position.z = -.9; g.add(handle);
+    const headM = mat(0x8fa3b8, { metal: .8, rough: .3 });
+    g.add(B(.22, .26, .34, headM, 0, 0, -2.2), B(.16, .16, 1.0, headM, 0, .42, -2.2), B(.16, .16, 1.0, headM, 0, -.42, -2.2));
+    g.children[2].rotation.x = .5; g.children[3].rotation.x = -.5;
+    muzzleZ = -2.4;
+  } else if (m === 'overdrive') {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(.34, 12, 10), mat(0x18e0ff, { emissive: 0x18c0ff, ei: .9 })); g.add(s, B(.7, .08, .08, mat(0x101820), 0, 0, 0), B(.08, .08, .7, mat(0x101820), 0, 0, 0));
+    muzzleZ = -.3;
   } else if (m === 'grenade' || m === 'flash' || m === 'smoke') {
     const col = m === 'grenade' ? 0x3d5a2a : m === 'flash' ? 0xbfc6ce : 0x6b7078;
     const s = new THREE.Mesh(m === 'grenade' ? new THREE.SphereGeometry(.32, 10, 8) : new THREE.CylinderGeometry(.22, .22, .7, 10), mat(col)); g.add(s, B(.1, .2, .1, dark, 0, .38, 0));

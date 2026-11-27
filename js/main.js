@@ -25,6 +25,9 @@ for (const [id, panel] of Object.entries(btn)) $(id).onclick = () => openPanel(p
 $('panelClose').onclick = () => closePanel();
 $('menuPanel').addEventListener('pointerdown', (e) => { if (e.target.id === 'menuPanel') closePanel(); });
 $('endBack').onclick = () => leaveMatch();
+$('invBtn').onclick = () => G.onInvToggle?.();
+$('invClose').onclick = () => G.onInvToggle?.();
+$('endSpec').onclick = () => { hide('endScreen'); show('brSpec'); }; // Battle Royale: keep watching after you're out
 $('leaveBtn').onclick = () => {
   const b = $('leaveBtn');
   if (G.match?.over || b.dataset.arm) { delete b.dataset.arm; b.textContent = '⏏ Leave'; leaveMatch(); return; }

@@ -1,7 +1,7 @@
 import { THREE } from './engine.js';
 import { G } from './state.js';
 import { Avatar } from './avatar.js';
-import { WEAPONS, ATTACH, PHYS, upgradeMult, canAttach, MAX_WEAPON_LEVEL } from './config.js';
+import { WEAPONS, ATTACH, PHYS, upgradeMult, canAttach, MAX_WEAPON_LEVEL, SLOT_ORDER, HOTBAR } from './config.js';
 
 // Final stats for a weapon after attachments + upgrade level.
 export function weaponStats(id, att = {}, lvl = 1) {
@@ -49,7 +49,12 @@ export class Entity {
   }
   get alive() { return !this.dead; }
   weaponId() { return this.forced || this.loadout[this.slot]; }
-  gearOf(id) { return this.gear[id] || { att: {}, camo: 'none', lvl: 1 }; }
+  // Battle Royale uses a 5-slot hotbar (h1-h5) and keeps gear per slot, so two of the same gun can differ in rarity
+  get slotOrder() { return this.hotbar ? HOTBAR : SLOT_ORDER; }
+  gearOf(id) {
+    if (this.hotbar && this.sgear) { const k = this.loadout[this.slot] === id ? this.slot : this.slotOrder.find(s => this.loadout[s] === id); if (k && this.sgear[k]) return this.sgear[k]; }
+    return this.gear[id] || { att: {}, camo: 'none', lvl: 1 };
+  }
   stats_(id) { const g = this.gearOf(id); return weaponStats(id, g.att, g.lvl); }
   wstate(id) {
     if (!this.ws[id]) { const s = this.stats_(id); this.ws[id] = { mag: s?.mag || 0, reloadEnd: 0, lastShot: 0, burst: 0, spin: 0, nextBurst: 0 }; }

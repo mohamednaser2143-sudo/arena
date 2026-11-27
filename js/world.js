@@ -15,8 +15,8 @@ export function allBoxes() { return boxes; }
 
 // min/max: [x,y,z]. opts: {mesh: THREE.Mesh, kind, shoot:false to let bullets pass (glass/fences)}
 export function addBox(min, max, opts = {}) {
-  const b = { min: new THREE.Vector3(...min), max: new THREE.Vector3(...max), kind: opts.kind || 'solid', shoot: opts.shoot !== false, walk: opts.walk !== false, mesh: opts.mesh || null };
-  const i = boxes.push(b) - 1;
+  const b = { min: new THREE.Vector3(...min), max: new THREE.Vector3(...max), kind: opts.kind || 'solid', shoot: opts.shoot !== false, walk: opts.walk !== false, mesh: opts.mesh || null, ref: opts.ref || null };
+  const i = boxes.push(b) - 1; b.i = i;
   for (let x = Math.floor(b.min.x / CELL); x <= Math.floor(b.max.x / CELL); x++)
     for (let z = Math.floor(b.min.z / CELL); z <= Math.floor(b.max.z / CELL); z++) {
       const k = ck(x, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
@@ -24,6 +24,14 @@ export function addBox(min, max, opts = {}) {
   return b;
 }
 
+// take a box out of the world (destroyed builds)
+export function removeBox(b) {
+  if (!b || b.dead) return; b.dead = true;
+  for (let x = Math.floor(b.min.x / CELL); x <= Math.floor(b.max.x / CELL); x++)
+    for (let z = Math.floor(b.min.z / CELL); z <= Math.floor(b.max.z / CELL); z++) {
+      const l = grid.get(ck(x, z)); if (l) { const k = l.indexOf(b.i); if (k >= 0) l.splice(k, 1); }
+    }
+}
 function near(minX, minZ, maxX, maxZ, out = new Set()) {
   for (let x = Math.floor(minX / CELL); x <= Math.floor(maxX / CELL); x++)
     for (let z = Math.floor(minZ / CELL); z <= Math.floor(maxZ / CELL); z++) {

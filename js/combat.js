@@ -22,7 +22,7 @@ function rayBox(o, d, min, max, maxT) {
 // Closest thing a ray hits: {t, point, ent, part, normal}
 export function traceShot(shooter, o, d, maxT) {
   const w = rayWorld(o, d, maxT);
-  let best = w ? { t: w.t, point: w.point, normal: w.normal } : { t: maxT, point: o.clone().addScaledVector(d, maxT) };
+  let best = w ? { t: w.t, point: w.point, normal: w.normal, box: w.box } : { t: maxT, point: o.clone().addScaledVector(d, maxT) };
   for (const e of G.entities.values()) {
     if (!isEnemy(shooter, e) || !e.avatar.group.visible) continue;
     for (const hb of e.hitboxes()) {
@@ -57,7 +57,7 @@ export function tryFire(e, dir, now = performance.now(), trigger = true) {
   if (!s || s.melee || s.utility) return false;
   if (ws.reloadEnd > now) return false;
   if (ws.mag <= 0) { if (trigger && now - ws.lastShot > 250) { if (e.kind === 'local') sfx.empty(); ws.lastShot = now; startReload(e); } return false; }
-  const gap = 60000 / s.rpm;
+  const gap = 60000 / s.rpm / (e.boostUntil > now ? 1.3 : 1); // overdrive: +30% fire rate
   if (s.burst) {
     if (ws.burst > 0) { if (now - ws.lastShot < gap) return false; }
     else { if (!trigger || now < ws.nextBurst) return false; ws.burst = s.burst; }
@@ -84,7 +84,7 @@ export function tryFire(e, dir, now = performance.now(), trigger = true) {
         const dmg = s.dmg * fall * (hs ? s.hs : 1);
         const prev = hits.get(h.ent) || { dmg: 0, hs: false, point: h.point };
         prev.dmg += dmg; prev.hs ||= hs; hits.set(h.ent, prev);
-      } else if (h.normal) impact(h.point, h.normal);
+      } else if (h.normal) { impact(h.point, h.normal); if (h.box?.kind === 'build' && e.kind !== 'remote') G.onBuildHit?.(h.box, s.dmg * (h.t <= s.range ? 1 : .5)); }
     }
     for (const [ent, hv] of hits) dealDamage(ent, hv.dmg, { id: e.id, name: e.name, team: e.team, weapon: id, hs: hv.hs, x: e.pos.x, y: e.pos.y, z: e.pos.z, kb: s.pellets ? .6 : .15 }, hv.point);
   }
@@ -99,7 +99,7 @@ export function tryFire(e, dir, now = performance.now(), trigger = true) {
 export function startReload(e) {
   const id = e.weaponId(), s = e.stats_(id), ws = e.wstate(id), now = performance.now();
   if (!s || s.melee || s.utility || ws.reloadEnd > now || ws.mag >= s.mag) return false;
-  ws.reloadEnd = now + s.reload * 1000; ws.reloadId = id;
+  ws.reloadEnd = now + s.reload * 1000 * (e.boostUntil > now ? .7 : 1); ws.reloadId = id;
   if (e.kind === 'local') sfx.reload();
   return true;
 }
@@ -126,7 +126,11 @@ export function tryMelee(e, dir) {
     best = o; bd = dist;
   }
   if (e.kind !== 'remote') e.shotQueue.push([id]);
-  if (!best) return true;
+  if (!best) {
+    // swung at the world: damage a build, or harvest wood with the pickaxe (Battle Royale)
+    if (e.kind !== 'remote') { const h = rayWorld(eye, dir, W.reach); if (h) { burst(h.point, 0xc8a070, 5, 5, .3); if (h.box.kind === 'build') G.onBuildHit?.(h.box, W.dmg * 2.5); else if (id === 'pickaxe') G.onHarvest?.(e, h.box, h.point); } }
+    return true;
+  }
   // backstab: hitting someone who faces away does double
   const theirLook = best.lookDir(); theirLook.y = 0; theirLook.normalize();
   const toThem = best.pos.clone().sub(e.pos); toThem.y = 0; toThem.normalize();
@@ -155,6 +159,8 @@ export function applyHit(v, dmg, src) {
   const now = performance.now(); if (now < v.invulnUntil) return;
   if (src.id !== v.id && src.team === v.team && v.team !== 'ffa') return;
   if (src.id === v.id) dmg *= .35; // own rocket
+  // Battle Royale armor soaks damage first (the storm goes straight through)
+  if (v.armor > 0 && !src.storm) { const soak = Math.min(v.armor, dmg); v.armor -= soak; dmg -= soak; if (v.kind === 'local' && soak > 0 && v.armor <= 0) G.onArmorBreak?.(); }
   v.hp = Math.max(0, v.hp - dmg); v.lastHurt = now;
   if (src.id !== v.id) v.lastHit = { ...src, at: now };
   if (src.kb) { const d = new THREE.Vector3(v.pos.x - src.x, 0, v.pos.z - src.z); if (d.lengthSq() > .01) { d.normalize(); v.kb.x += d.x * 14 * src.kb; v.kb.z += d.z * 14 * src.kb; if (src.kb > 1) v.vel.y = Math.max(v.vel.y, 10 * src.kb); } }
@@ -231,20 +237,25 @@ function spawnRocket(e, pos, dir, remoteId) {
   projs.set(id, { id, kind: 'rocket', mesh: g, vel: dir.clone().multiplyScalar(85), owner: { id: e.id, name: e.name, team: e.team }, age: 0, sim: !remoteId });
   if (!remoteId) G.match?.send?.('proj', { id, kind: 'rocket', p: [pos.x, pos.y, pos.z], v: [dir.x, dir.y, dir.z] });
 }
-export function throwUtility(e, dir) {
-  const W = WEAPONS[e.loadout.utility]; if (!W || e.util <= 0) return false;
-  e.util--;
+// slot: Battle Royale hotbar slot holding the item (normal modes use the utility slot + e.util)
+export function throwUtility(e, dir, slot = null) {
+  const id = e.hotbar ? e.loadout[slot || e.slot] : e.loadout.utility, W = WEAPONS[id];
+  if (!W?.utility) return false;
+  if (e.hotbar) { const k = slot || e.slot; if (!(e.cnt[k] > 0)) return false; if (W.utility === 'heal' && e.healUntil > performance.now()) return false; e.cnt[k]--; if (e.cnt[k] <= 0) { e.loadout[k] = null; delete e.cnt[k]; if (e.slot === k) e.slot = 'h1'; } }
+  else { if (e.util <= 0) return false; e.util--; }
   if (W.utility === 'heal') { e.healUntil = performance.now() + 2000; sfx.eat(); return true; }
   const pos = e.eye().addScaledVector(dir, 1.5);
-  spawnGrenade(e, W.utility, pos, dir.clone().multiplyScalar(48).add(new THREE.Vector3(0, 10, 0)));
+  // overdrive is a short toss (use it at your feet to launch yourself); everything else is thrown far
+  const od = W.utility === 'overdrive';
+  spawnGrenade(e, W.utility, pos, dir.clone().multiplyScalar(od ? 16 : 48).add(new THREE.Vector3(0, od ? 6 : 10, 0)));
   e.avatar.swing();
   return true;
 }
 function spawnGrenade(e, kind, pos, vel, remoteId) {
   const id = remoteId || `${e.id.slice(0, 5)}g${(pn++).toString(36)}`;
-  const col = kind === 'frag' ? 0x3d5a2a : kind === 'flash' ? 0xd8dde3 : 0x7a8088;
+  const col = kind === 'frag' ? 0x3d5a2a : kind === 'flash' ? 0xd8dde3 : kind === 'overdrive' ? 0x18e0ff : 0x7a8088;
   const m = new THREE.Mesh(new THREE.SphereGeometry(.35, 10, 8), mat(col)); m.position.copy(pos); G.world.add(m);
-  projs.set(id, { id, kind, mesh: m, vel: vel.clone(), owner: { id: e.id, name: e.name, team: e.team }, age: 0, fuse: kind === 'smoke' ? 1.2 : 1.8, sim: !remoteId });
+  projs.set(id, { id, kind, mesh: m, vel: vel.clone(), owner: { id: e.id, name: e.name, team: e.team }, age: 0, fuse: kind === 'smoke' ? 1.2 : kind === 'overdrive' ? 1.1 : 1.8, sim: !remoteId });
   if (!remoteId) G.match?.send?.('proj', { id, kind, p: [pos.x, pos.y, pos.z], v: [vel.x, vel.y, vel.z] });
 }
 export function remoteProj(d, owner) {
@@ -286,6 +297,7 @@ function explodeAt(p, at) {
   G.match?.send?.('boom', { id: p.id, kind: p.kind, at: [at.x, at.y, at.z].map(n => +n.toFixed(2)) });
   if (p.kind === 'rocket' || p.kind === 'frag') {
     const R = p.kind === 'rocket' ? WEAPONS.rpg.splash : 13, base = p.kind === 'rocket' ? WEAPONS.rpg.dmg : WEAPONS.grenade.dmg;
+    G.onBuildBlast?.(at, R, base * 1.6);
     for (const e of G.entities.values()) {
       if (!e.alive) continue;
       const self = e.id === p.owner.id;
@@ -308,6 +320,19 @@ function boomFx(kind, at) {
     if (local?.alive) {
       const eye = local.eye(), to = at.clone().sub(eye), d = to.length(); to.normalize();
       if (d < 60 && lineOfSight(eye, at)) { const facing = to.dot(local.lookDir()); const amt = Math.max(0, (facing + .3) / 1.3) * (1 - d / 60); if (amt > .05) G.onFlash?.(amt); }
+    }
+  } else if (kind === 'overdrive') {
+    // shockwave: launches everyone close by and gives a short speed boost (each client handles its own player + bots)
+    burst(at, 0x18e0ff, 30, 22, .6); burst(at, 0xffffff, 12, 14, .35); sfx.boom(); if (local && local.pos.distanceTo(at) < 30) G.onShake?.(.4);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.8, 1.2, 40), new THREE.MeshBasicMaterial({ color: 0x18e0ff, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.copy(at); G.world.add(ring);
+    let t = 0; const grow = () => { t += .04; ring.scale.setScalar(1 + t * 9); ring.material.opacity = .9 * (1 - t); if (t < 1) requestAnimationFrame(grow); else ring.parent?.remove(ring); }; grow();
+    for (const e of G.entities.values()) {
+      if (!e.alive || (e.kind !== 'local' && e.kind !== 'bot')) continue;
+      const c = e.pos.clone(); c.y += 2; const d = c.distanceTo(at); if (d > 13) continue;
+      const k = 1 - d / 16, away = new THREE.Vector3(e.pos.x - at.x, 0, e.pos.z - at.z); if (away.lengthSq() < .01) away.set(Math.random() - .5, 0, Math.random() - .5); away.normalize();
+      e.vel.y = 34 + 14 * k; e.onGround = false; e.kb.x += away.x * 30 * k; e.kb.z += away.z * 30 * k;
+      e.boostUntil = performance.now() + 6000; if (e.kind === 'local') G.onBoost?.();
     }
   } else if (kind === 'smoke') {
     const g = new THREE.Group(); const mm = new THREE.MeshLambertMaterial({ color: 0xcfd3d8, transparent: true, opacity: .82, depthWrite: false });

@@ -53,6 +53,8 @@ insert into public.fps_items (id, kind, price) values
   ('w:flash','weapon',200),
   ('w:smoke','weapon',200),
   ('w:medkit','weapon',300),
+  ('w:pickaxe','weapon',0),
+  ('w:overdrive','weapon',0),
   ('a:iron','attach',0),
   ('a:reddot','attach',150),
   ('a:holo','attach',200),
@@ -218,7 +220,7 @@ create or replace function public.fps_submit_match(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare me public.fps_profiles; pr public.profiles;
   secs int; k int; d int; hs int; dmg int; won boolean; mode text; diff text; onl boolean;
-  mult numeric; xp_gain int; cr_gain int; new_level int; old_level int; m record; amount int;
+  mult numeric; xp_gain int; cr_gain int; new_level int; old_level int; m record; amount int; place int; players int; br_bonus int := 0;
 begin
   select * into pr from public.profiles where id = auth.uid();
   if pr.id is null then raise exception 'not signed in'; end if;
@@ -226,7 +228,7 @@ begin
   insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
   select * into me from public.fps_profiles where id = auth.uid() for update;
   if me.last_submit is not null and now() - me.last_submit < interval '25 seconds' then raise exception 'too soon'; end if;
-  mode := coalesce(p->>'mode', 'ffa'); if mode not in ('ffa','tdm','gungame','duel') then mode := 'ffa'; end if;
+  mode := coalesce(p->>'mode', 'ffa'); if mode not in ('ffa','tdm','gungame','duel','br','br2') then mode := 'ffa'; end if;
   onl := coalesce((p->>'online')::boolean, false);
   diff := p->>'diff'; if diff not in ('easy','normal','hard','insane') then diff := null; end if;
   secs := least(greatest(coalesce((p->>'seconds')::int, 0), 0), 3600);
@@ -240,7 +242,15 @@ begin
   mult := case when onl then 1.3 when diff = 'insane' then 2.0 when diff = 'hard' then 1.5 when diff = 'normal' then 1.0 else 0.5 end;
   if secs < 40 then xp_gain := 0;
   else xp_gain := least(800, round((least(secs, 1800) / 10 + k * 12 + hs * 4 + dmg / 40) * mult)); end if;
-  cr_gain := round(xp_gain * 0.8) + case when won then 25 else 0 end;
+  -- Battle Royale: bonus for how long you survived (placement), big bonus for the win
+  if mode in ('br','br2') and secs >= 40 then
+    players := least(greatest(coalesce((p->>'players')::int, 2), 2), 24);
+    place := least(greatest(coalesce((p->>'place')::int, players), 1), players);
+    if won then place := 1; end if;
+    br_bonus := round((players - place) * 160.0 / (players - 1) * mult);
+    xp_gain := least(1100, xp_gain + br_bonus);
+  end if;
+  cr_gain := round(xp_gain * 0.8) + case when won and mode in ('br','br2') then 100 when won then 25 else 0 end;
   old_level := me.level; new_level := public.fps_level_for_xp(me.xp + xp_gain);
   update public.fps_profiles set xp = xp + xp_gain, level = new_level, credits = credits + cr_gain,
     kills = kills + k, deaths = deaths + d, headshots = headshots + hs, damage = damage + dmg,
@@ -394,9 +404,11 @@ begin
   insert into public.fps_profiles (id) values (target) on conflict (id) do nothing;
   update public.fps_profiles set
     xp = greatest(0, xp + coalesce((changes->>'add_xp')::int, 0)),
-    credits = greatest(0, credits + coalesce((changes->>'add_credits')::int, 0)),
-    owned = case when changes ? 'give_item' and not ((changes->>'give_item') = any(owned)) then array_append(owned, changes->>'give_item') else owned end,
-    weapon_levels = case when changes ? 'weapon' then jsonb_set(weapon_levels, array[changes->>'weapon'], to_jsonb(least(5, greatest(1, coalesce((changes->>'weapon_level')::int, 1))))) else weapon_levels end
+    credits = least(2000000000, greatest(0, credits::bigint + coalesce((changes->>'add_credits')::bigint, 0)))::int,
+    owned = case when coalesce((changes->>'unlock_all')::boolean, false) then array(select id from public.fps_items order by id)
+                 when changes ? 'give_item' and not ((changes->>'give_item') = any(owned)) then array_append(owned, changes->>'give_item') else owned end,
+    weapon_levels = case when coalesce((changes->>'max_weapons')::boolean, false) then (select jsonb_object_agg(substr(id, 3), 5) from public.fps_items where kind = 'weapon')
+                         when changes ? 'weapon' then jsonb_set(weapon_levels, array[changes->>'weapon'], to_jsonb(least(5, greatest(1, coalesce((changes->>'weapon_level')::int, 1))))) else weapon_levels end
   where id = target returning * into f;
   update public.fps_profiles set level = public.fps_level_for_xp(xp) where id = target returning * into f;
   return to_jsonb(f);

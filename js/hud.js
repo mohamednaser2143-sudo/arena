@@ -1,7 +1,7 @@
 // In-match HUD: health, ammo, weapons, crosshair hit markers, damage direction, kill feed, banners.
 import { THREE } from './engine.js';
 import { G } from './state.js';
-import { WEAPONS, SLOT_ORDER, TEAMS } from './config.js';
+import { WEAPONS, SLOT_ORDER, TEAMS, RARITY } from './config.js';
 import { $, esc } from './ui.js';
 
 export function hudShow(on) { $('hud').style.display = on ? 'block' : 'none'; }
@@ -16,14 +16,14 @@ export function renderHud() {
   const reloading = ws?.reloadEnd > now;
   let ammo = '';
   if (W?.melee) ammo = '<span class="inf">∞</span>';
-  else if (W?.utility) ammo = `<b>${e.util}</b>`;
+  else if (W?.utility) ammo = `<b>${e.hotbar ? (e.cnt[e.slot] || 0) : e.util}</b>`;
   else if (s) ammo = reloading ? `<span class="rl">RELOADING<i style="width:${(1 - (ws.reloadEnd - now) / (s.reload * 1000)) * 100}%"></i></span>` : `<b class="${ws.mag <= Math.ceil(s.mag * .25) ? 'low' : ''}">${ws.mag}</b><small>/ ${s.mag}</small>`;
-  const sig = id + '|' + ammo + '|' + e.slot + '|' + e.util + '|' + JSON.stringify(e.loadout);
+  const sig = id + '|' + ammo + '|' + e.slot + '|' + e.util + '|' + JSON.stringify(e.loadout) + '|' + (s?.lvl || 0) + '|' + (G.buildMode ? 'B' : '');
   if (sig !== lastSig) {
     lastSig = sig;
     $('ammo').innerHTML = ammo;
     $('wName').textContent = (W?.name || '') + (s?.lvl > 1 ? `  ★${s.lvl}` : '');
-    $('slots').innerHTML = SLOT_ORDER.filter(k => e.loadout[k]).map((k, i) => { const w = WEAPONS[e.loadout[k]]; return `<div class="sl ${e.slot === k ? 'on' : ''}"><span>${i + 1}</span>${w.icon}<small>${w.name}${k === 'utility' ? ' ×' + e.util : ''}</small></div>`; }).join('');
+    if (!e.hotbar) $('slots').innerHTML = SLOT_ORDER.filter(k => e.loadout[k]).map((k) => { const i = SLOT_ORDER.indexOf(k); const w = WEAPONS[e.loadout[k]]; return `<div class="sl ${e.slot === k ? 'on' : ''}" style="${G.match?.br && (k === 'primary' || k === 'secondary') ? (() => { const l = e.gearOf(e.loadout[k]).lvl || 1; return 'border-color:' + RARITY[l >= 5 ? 3 : l >= 4 ? 2 : l >= 2 ? 1 : 0].css; })() : ''}"><span>${i + 1}</span>${w.icon}<small>${w.name}${k === 'utility' ? ' ×' + e.util : ''}</small></div>`; }).join('');
   }
 }
 
