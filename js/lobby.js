@@ -13,7 +13,7 @@ import { $, show, hide, toast, chatLine, setChatHandler, canChat } from './ui.js
 import { A, levelProgress, myLevel, myLoadout, myGear, myLook, myEmotes, leaderboard, isAdmin, credits } from './account.js';
 import { COSMETICS } from './config.js';
 import { esc } from './ui.js';
-import { openPanel, closePanel, setMenuHooks, inviteToast } from './menus.js';
+import { openPanel, closePanel, setMenuHooks, inviteToast, bpReadyCount } from './menus.js';
 import * as net from './net.js';
 
 let L = null;
@@ -72,6 +72,7 @@ export function renderAccountCard() {
     $('guestSignIn').onclick = () => openPanel('account');
   } else $('hubLevel').innerHTML = `<span class="lvlBadge">LV ${lp.level}</span><div class="xpBar small"><div style="width:${lp.into / lp.need * 100}%"></div></div><span class="small">${lp.into}/${lp.need} XP</span> <span class="coins">🪙 ${credits()}</span>`;
   $('btnAdmin').style.display = isAdmin() ? 'inline-flex' : 'none';
+  { const n = bpReadyCount(), b = $('btnPass'); if (b) { let d = b.querySelector('.bpDot'); if (!d) { d = document.createElement('i'); d.className = 'bpDot'; b.appendChild(d); } d.textContent = n || ''; d.style.display = n ? 'flex' : 'none'; } }
   net.setHubMeta({ lvl: myLevel() });
 }
 function setNetStatus(ok) {

@@ -1,4 +1,4 @@
-// Local player: input, FPS movement (sprint/crouch/slide), camera, view model, aiming and firing.
+// Local player: input, FPS movement (sprint / Ctrl dash), camera, view model, aiming and firing.
 import { THREE } from './engine.js';
 import { G } from './state.js';
 import { PHYS, WEAPONS, SLOT_ORDER, ATTACH } from './config.js';
@@ -30,14 +30,16 @@ export function initInput() {
     if (e.code === 'KeyX') hooks.onEmote?.();
     if (e.code === 'Escape') { if (G.uiOpen === 'inv') G.onInvToggle?.(); else if (G.buildMode) G.onBuildToggle?.(false); else hooks.onEscape?.(); }
     if (e.code === 'KeyI' && (G.uiOpen === 'inv' || !G.uiOpen)) G.onInvToggle?.();
+    if (e.code === 'KeyN' && !G.uiOpen) G.onBigMap?.();
     if (e.code === 'KeyP' && !G.uiOpen) toggleView();
     if (e.code === 'KeyF' && !G.uiOpen) G.onInteract?.();
     if (e.code === 'Space' && G.local && !G.local.alive) G.onSpectateNext?.();
     if (e.code === 'KeyM') toast(toggleMute() ? 'Sound muted' : 'Sound on');
-    if (e.code === 'KeyB') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
+    // fullscreen also locks the keyboard (where the browser allows it) so Ctrl+W / Ctrl+S can't close or save the tab while you dash
+    if (e.code === 'KeyB') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().then(() => navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight', 'KeyQ', 'KeyR', 'KeyF']).catch?.(() => {})).catch(() => {}); }
     if ((e.code === 'KeyT' || e.code === 'Enter' || e.code === 'Slash') && !G.uiOpen) { e.preventDefault(); openChat(); }
     if (e.code === 'Tab') hooks.onTab?.(true);
-    if ((e.code === 'KeyC' || e.code === 'ControlLeft') && G.local) trySlide();
+    if ((e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyC') && G.local && canPlay()) tryDash();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') hooks.onTab?.(false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; G.input.mouseL = G.input.mouseR = false; });
@@ -51,10 +53,12 @@ export function initInput() {
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!document.pointerLockElement || !G.local) return;
-    const zoom = G.local.ads ? (curZoom || 1) : 1;
-    const s = .0021 * G.settings.sens / Math.pow(zoom, .85);
+    const st = G.settings, L = G.local, zoom = L.ads ? (curZoom || 1) : 1, sw = L.ads ? L.stats_?.(L.weaponId()) : null;
+    // look sensitivity × (aim-down-sights multiplier, or scope multiplier for 4×/8×), slowed a bit by zoom so aiming feels steady
+    const mult = !L.ads ? 1 : sw?.scope ? (st.scopeSens ?? 1) : (st.adsSens ?? 1);
+    const s = .0021 * st.sens * mult / Math.pow(zoom, .85);
     G.cam.yaw -= e.movementX * s;
-    G.cam.pitch = Math.max(-1.5, Math.min(1.5, G.cam.pitch - e.movementY * s));
+    G.cam.pitch = Math.max(-1.5, Math.min(1.5, G.cam.pitch - e.movementY * s * (st.invertY ? -1 : 1)));
     sway.x += e.movementX * .0004; sway.y += e.movementY * .0004;
   });
   cv.addEventListener('wheel', e => { e.preventDefault(); if (!G.local) return; if (G.buildMode && G.onBuildWheel) { G.onBuildWheel(e.deltaY > 0 ? 1 : -1); return; } const order = (G.local.slotOrder || SLOT_ORDER).filter(s => G.local.loadout[s]); const i = order.indexOf(G.local.slot); switchSlot(order[(i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length]); }, { passive: false });
@@ -81,11 +85,12 @@ function quickUtility() {
   if (throwUtility(e, e.lookDir())) { e.shotQueue.push([e.loadout.utility]); G.onWeaponChange?.(); }
   else toast('No utility left — it refills when you respawn');
 }
-function trySlide() {
-  const e = G.local;
-  if (!canPlay() || !e.onGround || e.slideT > 0) return;
-  const sp = Math.hypot(e.vel.x, e.vel.z);
-  if (e.sprint && sp > PHYS.walk) { e.slideT = PHYS.slideTime; const k = PHYS.slideSpeed / sp; e.vel.x *= k; e.vel.z *= k; sfx.slide(); }
+function tryDash() {
+  const e = G.local; if (!e.alive || e.dropping) return;
+  const k = keys; let ix = 0, iz = 0; if (k.KeyW) iz -= 1; if (k.KeyS) iz += 1; if (k.KeyA) ix -= 1; if (k.KeyD) ix += 1;
+  if (!ix && !iz) iz = -1; // no keys held: dash forward
+  const yaw = G.cam.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  if (e.dash(fx * -iz + rx * ix, fz * -iz + rz * ix)) { sfx.slide(); G.onShake?.(.12); }
 }
 
 // ---------- MOVEMENT ----------
@@ -102,19 +107,13 @@ export function updateLocal(dt) {
   if (e.dropping && G.brGlide) { G.brGlide(e, dt, k, mx, mz); return; } // Battle Royale: gliding in
   const W = WEAPONS[e.weaponId()] || {};
   // states
-  const wantCrouch = !!(k.KeyC || k.ControlLeft);
-  if (!wantCrouch && e.crouch && !fits(e.pos.x, e.pos.y, e.pos.z, PHYS.height)) { /* stay crouched under ceilings */ }
-  else e.crouch = wantCrouch || e.slideT > 0;
-  e.height = e.crouch ? PHYS.crouchHeight : PHYS.height;
+  e.crouch = false; e.slideT = 0; e.height = PHYS.height; // (no crouch any more — Ctrl dashes)
   e.ads = !!G.input.mouseR && canPlay() && !W.melee && !W.utility && e.slideT <= 0 && !G.buildMode;
   e.sprint = !!(k.ShiftLeft || k.ShiftRight) && iz < 0 && !e.ads && !G.input.mouseL && !e.crouch;
   let sp = e.sprint ? PHYS.sprint : PHYS.walk;
   if (e.crouch) sp = PHYS.crouch; if (e.ads) sp *= PHYS.adsMult; sp *= W.speed || 1;
   const boosted = e.boostUntil > performance.now(); if (boosted) sp *= 1.4; // overdrive grenade
-  if (e.slideT > 0) {
-    e.slideT -= dt; const f = Math.exp(-2.2 * dt); e.vel.x *= f; e.vel.z *= f;
-    if (len) { e.vel.x += mx * 6 * dt; e.vel.z += mz * 6 * dt; }
-  } else {
+  if (e.updateDash(dt)) { /* dashing */ } else {
     const a = 1 - Math.exp(-(e.onGround ? 16 : PHYS.airControl) * dt);
     e.vel.x += (mx * sp - e.vel.x) * a; e.vel.z += (mz * sp - e.vel.z) * a;
   }
@@ -204,11 +203,14 @@ export function updateCamera(dt) {
   adsT += ((e.ads ? 1 : 0) - adsT) * Math.min(1, dt * 14);
   const zoom = s && !s.melee && !s.utility ? 1 + ((thirdActive ? 1.35 : (s.zoom || 1.25)) - 1) * adsT : 1;
   curZoom = zoom;
-  const fov = (G.settings.fov + (e.sprint ? 6 : 0) + (e.slideT > 0 ? 8 : 0)) / zoom;
+  const fov = (G.settings.fov + (e.sprint ? 6 : 0) + (e.dashT > 0 ? 10 : 0)) / zoom;
   if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 16); cam.updateProjectionMatrix(); }
   // scope overlay
   const scoped = s?.scope && adsT > .9 && e.alive;
-  $('scope').style.display = scoped ? 'block' : 'none';
+  const sc = $('scope'); sc.style.display = scoped ? 'block' : 'none'; if (scoped && sc.dataset.o !== s.optic) { sc.dataset.o = s.optic; sc.className = s.optic === 'x4' ? 'x4' : ''; }
+  // red dot / holo / 2x: a glowing reticle in the middle of the screen while aiming through the (see-through) optic
+  const ret = $('reticle'), rk = !scoped && !thirdActive && e.alive && !G.buildMode && adsT > .72 && ['reddot', 'holo', 'x2'].includes(s?.optic) ? s.optic : '';
+  if (ret.dataset.o !== rk) { ret.dataset.o = rk; ret.className = rk; }
   // crosshair size from spread
   const ch = $('xhair');
   if (s && !s.melee && !s.utility && e.alive && !G.uiOpen) {
@@ -251,7 +253,7 @@ function updateViewModel(dt, e, id, s, scoped) {
   if (e.sprint && !e.ads) { ry = .6; rz = .25; p.x -= .05; p.y -= .06; rx -= .2; }
   if (reloading) { const r = 1 - (ws.reloadEnd - now) / (s.reload * 1000); const k = Math.sin(Math.min(1, r) * Math.PI); rx -= k * .7; rz += k * .4; p.y -= k * .12; }
   if (W_melee(id)) { const sw = e.avatar.swingT < 1 ? Math.sin(e.avatar.swingT * Math.PI) : 0; ry = -.3 - sw * 1.2; rx = -.2 + sw * .4; p.x += .05 - sw * .25; }
-  if (e.slideT > 0) rz += .35;
+  if (e.dashT > 0) rz += .2;
   vm.position.copy(p); vm.rotation.set(rx, ry, rz);
   if (vm.userData.spin) { const sp = ws?.spin || 0; for (const b of vm.userData.spin) b.rotation.z += dt * sp * 40; vm.userData.spinG = (vm.userData.spinG || 0) + dt * sp * 40; }
   // muzzle flash sprite follows the muzzle

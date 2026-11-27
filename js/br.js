@@ -12,6 +12,8 @@ import { banner } from './hud.js';
 import { sfx } from './audio.js';
 import { tr } from './i18n.js';
 import { initBuild, clearBuild, updateBuild } from './build.js';
+import { structOf, damageStruct } from './structs.js';
+import { updateChunks, BIOMES, biomeAt } from './maps.js';
 
 const seeded = (seed) => { let s = (seed >>> 0) % 2147483646 + 1; return () => ((s = (s * 48271) % 2147483647) / 2147483647); };
 const weighted = (R, list) => { const tot = list.reduce((a, [, w]) => a + w, 0); let x = R() * tot; for (const [k, w] of list) { if ((x -= w) <= 0) return k; } return list[0][0]; };
@@ -49,12 +51,12 @@ export function initBR(m) {
   const util = () => { const w = weighted(R, BR_LOOT_UTIL); return { t: 'u', w, n: w === 'medkit' ? 2 : w === 'overdrive' ? 1 : 2, r: 0 }; };
   for (const p of m.map.loot) {
     const tier = Math.min(3, p.tier || 0), roll = R(), y = p.y ?? 0;
-    const it = roll < .6 ? gun(tier) : roll < .78 ? util() : roll < .9 ? { t: 'a', n: R() < .7 ? 25 : 50, r: 1 } : { t: 'm', w: MATS[Math.floor(R() * 3)], n: 30, r: 0 };
+    const it = roll < .6 ? gun(tier) : roll < .78 ? util() : roll < .9 || !m.build ? { t: 'a', n: R() < .7 ? 25 : 50, r: 1 } : { t: 'm', w: MATS[Math.floor(R() * 3)], n: 30, r: 0 };
     addLoot({ id: 'L' + n++, ...it, x: p.x, y, z: p.z }, false);
     if (R() < .3) addLoot({ id: 'L' + n++, ...util(), n: 1, x: p.x + 1.6, y, z: p.z + 1.2 }, false);
   }
   // chests (hold F to open)
-  m.map.chests.forEach((c, i) => { const ch = { id: 'C' + i, ...c, mesh: chestMesh(c) }; B.chests.set(ch.id, ch); B.lootGroup.add(ch.mesh); });
+  m.map.chests.forEach((c, i) => { B.chests.set('C' + i, { id: 'C' + i, ...c, mesh: null }); });
   // storm circles
   const ZR = seeded(m.seed * 13 + 11), sched = []; let cx = 0, cz = 0, r = m.map.radius + 40, t = 0;
   for (const [wait, shrink, nr, dps] of BR.phases) {
@@ -71,14 +73,15 @@ export function initBR(m) {
   for (const e of G.entities.values()) B.groupOf[e.id] = m.M.squad > 1 ? e.team : e.id;
   B.total = new Set(Object.values(B.groupOf)).size;
   // HUD + hooks
-  show('brHud'); show('matsBox'); show('invBtn'); buildMinimapBase(m); document.body.classList.add('isBR');
+  show('brHud'); show('invBtn'); buildMinimapBase(m); document.body.classList.add('isBR');
   G.brGlide = glideLocal; G.onInteract = interact; G.onSpectateNext = () => nextSpectate(true);
   G.onDrop = () => { const e = G.local; if (e?.alive && !e.dropping && e.slot !== 'h1') dropSlot(e, e.slot); };
-  G.onInvToggle = toggleInv; G.onHarvest = harvest; G.onBoost = () => { banner('🌀 OVERDRIVE!', tr('Faster for 6 seconds'), 'small'); sfx.pickup?.(); };
-  initBuild(m);
+  G.onInvToggle = toggleInv; G.onBigMap = toggleBigMap; G.onHarvest = harvest; G.onBoost = () => { banner('🌀 OVERDRIVE!', tr('Faster for 6 seconds'), 'small'); sfx.pickup?.(); };
+  if (m.build) initBuild(m);
 }
 export function clearBR() {
   hide('brHud'); hide('brPrompt'); hide('matsBox'); hide('invBtn'); closeInv(); $('stormFx').style.opacity = 0; document.body.classList.remove('isBR');
+  $('bigMap').style.display = 'none'; G.onBigMap = null;
   G.brGlide = null; G.onInteract = null; G.onSpectateNext = null; G.forceTP = false; G.onDrop = null; G.onInvToggle = null; G.onHarvest = null; G.onBoost = null;
   clearBuild();
 }
@@ -112,7 +115,7 @@ function addGlider(e) {
 function land(e) {
   e.dropping = false; e.invulnUntil = performance.now() + 600; if (e.ai) e.ai.landedAt = performance.now();
   if (e.glider) { e.avatar.group.remove(e.glider); disposeGroup(e.glider); e.glider = null; }
-  if (e.kind === 'local') { G.forceTP = false; sfx.land(1.2); toast(tr('🔎 Find loot and chests! F picks up, hold F opens chests, Q builds')); }
+  if (e.kind === 'local') { G.forceTP = false; sfx.land(1.2); toast(tr(G.match.build ? '🔎 Find loot and chests! F picks up, hold F opens chests, Q builds' : '🔎 Find loot and chests! F picks up, hold F opens chests')); }
 }
 function glide(e, dt, dx, dz, dive) {
   const fall = dive ? BR.diveFall : BR.glideFall, spd = dive ? BR.glideSpeed * .55 : BR.glideSpeed;
@@ -170,12 +173,12 @@ function chestMesh(c) {
 }
 function addLoot(it, broadcast = true) {
   const m = G.match, B = m.br; if (B.loot.has(it.id)) return;
-  it.mesh = lootMesh(it); B.lootGroup.add(it.mesh); B.loot.set(it.id, it);
+  it.mesh = null; B.loot.set(it.id, it); // the 3D model is made when someone gets close (see updateBR)
   if (broadcast) m.send('loot', { add: { id: it.id, t: it.t, w: it.w, r: it.r, n: it.n, x: +it.x.toFixed(2), y: +it.y.toFixed(2), z: +it.z.toFixed(2) } });
 }
 function removeLoot(id, broadcast = true, by = null) {
   const m = G.match, B = m.br, it = B.loot.get(id); if (!it) return;
-  B.lootGroup.remove(it.mesh); disposeGroup(it.mesh); B.loot.delete(id);
+  if (it.mesh) { B.lootGroup.remove(it.mesh); disposeGroup(it.mesh); } B.loot.delete(id);
   if (broadcast) m.send('loot', { take: id, by });
 }
 function spawnAt(owner, it, x, y, z, spread = 1.5) {
@@ -260,7 +263,8 @@ export function openChest(e, id) {
   removeChest(id); m.send('loot', { chest: id });
   const R = Math.random, tier = Math.min(4, (c.tier || 0) + 1);
   const w = weighted(R, BR_LOOT_GUNS), r = weighted(R, RARITY_W[tier].map((wt, i) => [i, wt]));
-  const out = [{ t: 'w', w, r }, (() => { const u = weighted(R, BR_LOOT_UTIL); return { t: 'u', w: u, n: u === 'medkit' ? 2 : u === 'overdrive' ? 1 : 2, r: 0 }; })(), { t: 'm', w: MATS[Math.floor(R() * 3)], n: 30, r: 0 }];
+  const out = [{ t: 'w', w, r }, (() => { const u = weighted(R, BR_LOOT_UTIL); return { t: 'u', w: u, n: u === 'medkit' ? 2 : u === 'overdrive' ? 1 : 2, r: 0 }; })()];
+  if (m.build) out.push({ t: 'm', w: MATS[Math.floor(R() * 3)], n: 30, r: 0 });
   if (R() < .4) out.push({ t: 'a', n: 50, r: 1 });
   for (const it of out) spawnAt(e.id, it, c.x, c.y || 0, c.z, 1.6);
   if (e.kind === 'local') sfx.win?.();
@@ -269,15 +273,25 @@ export function openChest(e, id) {
 function removeChest(id) {
   const B = G.match.br, c = B.chests.get(id); if (!c) return;
   // the lid pops open, then the chest fades out
-  const lid = c.mesh.userData.lid; lid.rotation.x = -1.1; lid.position.z = -.6; lid.position.y = 2.1;
   B.chests.delete(id);
+  if (!c.mesh) return;
+  const lid = c.mesh.userData.lid; lid.rotation.x = -1.1; lid.position.z = -.6; lid.position.y = 2.1;
   setTimeout(() => { c.mesh.parent?.remove(c.mesh); disposeGroup(c.mesh); }, 2500);
 }
 
 // pickaxe hits on the world give materials
 const harvestLeft = new WeakMap();
 function harvest(e, b, point) {
-  const H = BR.harvest[b.kind]; if (!H || !e.mats) return;
+  // breakable map pieces: every swing damages it (and gives materials in Build mode) until it breaks
+  const st = structOf(b);
+  if (st) {
+    const broke = damageStruct(st.id, BR.pickaxeStruct, true, point);
+    if (e.kind === 'local') sfx.hitmark?.();
+    const H = BR.harvest[st.kind];
+    if (H && e.mats && G.match?.build) { const [m, n] = H, got = Math.min(n + (broke ? n : 0), BR.matsMax - e.mats[m]); if (got > 0) { e.mats[m] += got; if (e.kind === 'local') popMat(m, got); } }
+    return;
+  }
+  const H = BR.harvest[b.kind]; if (!H || !e.mats || !G.match?.build) return;
   const left = harvestLeft.has(b) ? harvestLeft.get(b) : BR.harvestCap; if (left <= 0) { if (e.kind === 'local') toast(tr('Nothing left to harvest here')); return; }
   const [m, n] = H, got = Math.min(left, n, BR.matsMax - e.mats[m]); if (got <= 0) return;
   harvestLeft.set(b, left - got); e.mats[m] += got;
@@ -355,6 +369,13 @@ function nextSpectate(cycle) {
 // ---------- per frame ----------
 export function updateBR(dt) {
   const m = G.match, B = m.br, now = performance.now();
+  // far-away parts of the island are skipped (fog hides them anyway); the fog tints with the biome you're in
+  if (now - (B.cullAt || 0) > 250) {
+    B.cullAt = now; updateChunks(m.map, G.camera.position);
+    const bio = BIOMES[biomeAt(G.camera.position.x, G.camera.position.z)], fc = G.scene.fog.color;
+    B.fogTo = bio.fog; if (B.bioName !== bio.name && G.local?.alive && !G.local.dropping && Math.hypot(G.camera.position.x, G.camera.position.z) < m.map.radius) { if (B.bioName) toast(bio.icon + ' ' + tr(bio.name)); B.bioName = bio.name; }
+  }
+  if (B.fogTo != null) { const c = new THREE.Color(B.fogTo); G.scene.fog.color.lerp(c, Math.min(1, dt * .8)); }
   const z = zoneNow(m);
   B.wall.scale.set(Math.max(1, z.r), 1, Math.max(1, z.r)); B.wall.position.x = z.cx; B.wall.position.z = z.cz;
   B.ring.scale.setScalar(Math.max(1, z.next.r)); B.ring.position.x = z.next.cx; B.ring.position.z = z.next.cz; B.ring.visible = z.state !== 'final' && z.next.r > 0;
@@ -364,8 +385,19 @@ export function updateBR(dt) {
     for (const e of G.entities.values()) if ((e.kind === 'local' || e.kind === 'bot') && e.alive && !e.dropping && outsideZone(z, e.pos)) applyHit(e, z.dps, { ...STORM, x: z.cx, y: 0, z: z.cz });
   }
   const cp = G.camera.position, t = now / 1000;
-  for (const it of B.loot.values()) { const near = (it.x - cp.x) ** 2 + (it.z - cp.z) ** 2 < 140 * 140; it.mesh.visible = near; if (near) { it.mesh.userData.spin.rotation.y = t * 1.4; it.mesh.userData.spin.position.y = 1.6 + Math.sin(t * 2 + it.x) * .15; } }
-  for (const c of B.chests.values()) c.mesh.visible = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2 < 200 * 200;
+  let made = 0;
+  for (const it of B.loot.values()) {
+    const d2 = (it.x - cp.x) ** 2 + (it.z - cp.z) ** 2;
+    if (d2 < 140 * 140) {
+      if (!it.mesh) { if (made++ > 6) continue; it.mesh = lootMesh(it); B.lootGroup.add(it.mesh); } // a few per frame, no hitches
+      it.mesh.userData.spin.rotation.y = t * 1.4; it.mesh.userData.spin.position.y = 1.6 + Math.sin(t * 2 + it.x) * .15;
+    } else if (it.mesh && d2 > 170 * 170) { B.lootGroup.remove(it.mesh); disposeGroup(it.mesh); it.mesh = null; }
+  }
+  for (const c of B.chests.values()) {
+    const d2 = (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2;
+    if (d2 < 200 * 200 && !c.mesh) { c.mesh = chestMesh(c); B.lootGroup.add(c.mesh); }
+    else if (c.mesh && d2 > 230 * 230) { B.lootGroup.remove(c.mesh); disposeGroup(c.mesh); c.mesh = null; }
+  }
   // local: auto-pick armor + materials, "F to pick up", hold F on chests
   const e = G.local, P = $('brPrompt');
   if (e?.alive && !e.dropping && !G.uiOpen) {
@@ -383,7 +415,7 @@ export function updateBR(dt) {
   } else { B.hold = 0; hide('brPrompt'); }
   $('stormFx').style.opacity = e && e.alive && !e.dropping && outsideZone(z, e.pos) ? .55 : 0;
   for (const o of G.entities.values()) if (o.kind === 'remote') { const air = o.dropping && o.alive; if (air && !o.glider) addGlider(o); if (!air && o.glider) { o.avatar.group.remove(o.glider); disposeGroup(o.glider); o.glider = null; } }
-  updateBuild(dt);
+  if (m.build) updateBuild(dt);
   renderBRHud(m, z);
 }
 
@@ -391,25 +423,46 @@ export function updateBR(dt) {
 let mapBase = null;
 const SPAN = () => (G.match.map.radius + 40) * 2;
 function buildMinimapBase(m) {
-  const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'), span = SPAN(), S = 400 / span, P = (v) => (v + span / 2) * S, R = m.map.radius;
-  x.fillStyle = '#2a7fc0'; x.fillRect(0, 0, 400, 400);
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'), span = SPAN(), S = 1024 / span, P = (v) => (v + span / 2) * S, R = m.map.radius;
+  x.fillStyle = '#2a7fc0'; x.fillRect(0, 0, 1024, 1024);
   x.fillStyle = '#e2cf96'; x.fillRect(P(-R - 30), P(-R - 30), (R + 30) * 2 * S, (R + 30) * 2 * S);
-  x.fillStyle = '#5f9a45'; x.fillRect(P(-R + 5), P(-R + 5), (R - 5) * 2 * S, (R - 5) * 2 * S);
-  x.font = 'bold 11px sans-serif'; x.textAlign = 'center';
-  for (const t of m.map.towns) { x.fillStyle = 'rgba(0,0,0,.32)'; x.fillRect(P(t.x) - 16, P(t.z) - 14, 32, 28); x.fillStyle = '#fff'; x.fillText(tr(t.name), P(t.x), P(t.z) - 18); }
+  const g0 = P(-R + 5), g1 = P(0), g2 = P(R - 5);
+  for (const [b, a0, b0] of [['snow', g0, g0], ['forest', g1, g0], ['desert', g1, g1], ['grass', g0, g1]]) { x.fillStyle = BIOMES[b].mm; x.fillRect(a0, b0, (a0 === g0 ? g1 - g0 : g2 - g1), (b0 === g0 ? g1 - g0 : g2 - g1)); }
+  x.globalAlpha = .55; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#0006';
+  for (const [b, sx, sz] of [['snow', -1, -1], ['forest', 1, -1], ['desert', 1, 1], ['grass', -1, 1]]) x.fillText(BIOMES[b].icon + ' ' + tr(BIOMES[b].name), P(sx * R * .62), P(sz * R * .93));
+  x.globalAlpha = 1;
+  x.font = 'bold 22px sans-serif'; x.textAlign = 'center';
+  for (const t of m.map.towns) { x.fillStyle = 'rgba(70,50,30,.45)'; x.fillRect(P(t.x) - 24, P(t.z) - 24, 48, 48); x.fillStyle = '#fff'; x.fillText(tr(t.name), P(t.x), P(t.z) - 30); }
   mapBase = c;
 }
 let lastHot = '';
+export function toggleBigMap() { const el = $('bigMap'); el.style.display = el.style.display === 'block' ? 'none' : 'block'; }
 function renderBRHud(m, z) {
-  const B = m.br, cv = $('brMap'), x = cv.getContext('2d'), W = cv.width, span = SPAN(), S = W / span, P = (v) => (v + span / 2) * S;
-  if (mapBase) x.drawImage(mapBase, 0, 0, W, W);
-  x.save(); x.beginPath(); x.rect(0, 0, W, W); x.arc(P(z.cx), P(z.cz), z.r * S, 0, Math.PI * 2, true); x.fillStyle = 'rgba(120,40,220,.42)'; x.fill(); x.restore();
-  x.strokeStyle = '#b07dff'; x.lineWidth = 2; x.beginPath(); x.arc(P(z.cx), P(z.cz), z.r * S, 0, Math.PI * 2); x.stroke();
-  if (z.state !== 'final' && z.next.r > 0) { x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.setLineDash([4, 3]); x.beginPath(); x.arc(P(z.next.cx), P(z.next.cz), z.next.r * S, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); }
-  const myGrp = B.groupOf[G.myId];
-  for (const e of G.entities.values()) if (e.id !== G.myId && e.alive && m.M.squad > 1 && B.groupOf[e.id] === myGrp) { x.fillStyle = '#3ddc6b'; x.beginPath(); x.arc(P(e.pos.x), P(e.pos.z), 4, 0, 7); x.fill(); }
+  const B = m.br, me0 = G.local.alive ? G.local : G.entities.get(B.spectate) || G.local;
+  if ($('bigMap').style.display === 'block') drawMap(m, z, $('bigMapCv'), null);
+  drawMap(m, z, $('brMap'), me0);
+  renderTopAndBars(m, z);
+}
+// draw the island map; with `focus` it's a zoomed minimap that follows that player
+function drawMap(m, z, cv, focus) {
+  const B = m.br, x = cv.getContext('2d'), W = cv.width, span = SPAN();
+  const view = focus ? Math.min(span, 520) : span, S = W / view;
+  const ox = focus ? focus.pos.x - view / 2 : -span / 2, oz = focus ? focus.pos.z - view / 2 : -span / 2;
+  const P = (v) => (v - ox) * S, Q = (v) => (v - oz) * S;
+  x.fillStyle = '#2a7fc0'; x.fillRect(0, 0, W, W);
+  if (mapBase) { const bs = mapBase.width / span; x.drawImage(mapBase, (ox + span / 2) * bs, (oz + span / 2) * bs, view * bs, view * bs, 0, 0, W, W); }
+  x.save(); x.beginPath(); x.rect(0, 0, W, W); x.arc(P(z.cx), Q(z.cz), z.r * S, 0, Math.PI * 2, true); x.fillStyle = 'rgba(120,40,220,.42)'; x.fill(); x.restore();
+  x.strokeStyle = '#b07dff'; x.lineWidth = 2; x.beginPath(); x.arc(P(z.cx), Q(z.cz), z.r * S, 0, Math.PI * 2); x.stroke();
+  if (z.state !== 'final' && z.next.r > 0) { x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.setLineDash([4, 3]); x.beginPath(); x.arc(P(z.next.cx), Q(z.next.cz), z.next.r * S, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); }
   const me = G.local.alive ? G.local : G.entities.get(B.spectate);
-  if (me) { x.save(); x.translate(P(me.pos.x), P(me.pos.z)); x.rotate(-(me === G.local ? G.cam.yaw : me.yaw)); x.fillStyle = '#ffd34e'; x.strokeStyle = '#000'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(0, -7); x.lineTo(5, 5); x.lineTo(-5, 5); x.closePath(); x.fill(); x.stroke(); x.restore(); }
+  // a line to the next safe circle when you're outside it
+  if (me && z.next.r > 0 && Math.hypot(me.pos.x - z.next.cx, me.pos.z - z.next.cz) > z.next.r) { x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(P(me.pos.x), Q(me.pos.z)); x.lineTo(P(z.next.cx), Q(z.next.cz)); x.stroke(); }
+  const myGrp = B.groupOf[G.myId];
+  for (const e of G.entities.values()) if (e.id !== G.myId && e.alive && m.M.squad > 1 && B.groupOf[e.id] === myGrp) { x.fillStyle = '#3ddc6b'; x.beginPath(); x.arc(P(e.pos.x), Q(e.pos.z), 4, 0, 7); x.fill(); }
+  if (me) { x.save(); x.translate(P(me.pos.x), Q(me.pos.z)); x.rotate(-(me === G.local ? G.cam.yaw : me.yaw)); x.fillStyle = '#ffd34e'; x.strokeStyle = '#000'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(0, -7); x.lineTo(5, 5); x.lineTo(-5, 5); x.closePath(); x.fill(); x.stroke(); x.restore(); }
+}
+function renderTopAndBars(m, z) {
+  const B = m.br;
   const alive = [...G.entities.values()].filter(e => e.alive && e.connected).length;
   const mm = Math.floor(z.left / 60), ss = String(Math.floor(z.left % 60)).padStart(2, '0');
   const st = z.state === 'wait' ? `<i>Storm closes in</i> ${mm}:${ss}` : z.state === 'shrink' ? `<i>Storm shrinking</i> ${mm}:${ss}` : '<i>Final circle</i>';
@@ -425,7 +478,8 @@ function renderBRHud(m, z) {
     const w = e.loadout[k], W2 = WEAPONS[w], r = w && !isUtil(w) && k !== 'h1' ? lvlToRarity(e.sgear[k]?.lvl || 1) : null;
     return `<div class="sl hb ${e.slot === k && !G.buildMode ? 'on' : ''} ${w ? '' : 'empty'}" style="${r != null ? `border-color:${RARITY[r].css};background:linear-gradient(180deg,#08111dbb 55%,${RARITY[r].css}55)` : ''}"><span>${i + 1}</span>${W2 ? W2.icon : ''}<small>${W2 ? tr(W2.name) : ''}${e.cnt[k] > 1 ? ' ×' + e.cnt[k] : ''}</small></div>`;
   }).join('');
-  $('matsBox').innerHTML = (boost ? `<div class="boostTag">🌀 ${boost}s</div>` : '') + Object.entries(BUILD.mats).map(([k, v]) => `<div class="mt ${e.buildMat === k ? 'on' : ''}">${v.icon}<b>${e.mats[k]}</b></div>`).join('');
+  $('matsBox').innerHTML = (boost ? `<div class="boostTag">🌀 ${boost}s</div>` : '') + (!m.build ? '' : Object.entries(BUILD.mats).map(([k, v]) => `<div class="mt ${e.buildMat === k ? 'on' : ''}">${v.icon}<b>${e.mats[k]}</b></div>`).join(''));
+  $('matsBox').style.display = m.build || boost ? 'flex' : 'none';
 }
 
 // ---------- inventory screen (I) ----------

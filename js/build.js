@@ -119,7 +119,9 @@ function aimTarget(e, type) {
 function canPlace(e, p) {
   if (occ.has(keyOf(p))) return 'taken';
   if ((e.mats?.[e.buildMat] || 0) < BUILD.cost) return 'mats';
-  const r = G.match.map.radius; if (Math.hypot(p.cx * C, p.cz * C) > r || p.lv > 12) return 'far';
+  const mp = G.match.map; if (p.lv > 12) return 'far';
+  if (mp.radius) { if (Math.hypot(p.cx * C, p.cz * C) > mp.radius) return 'far'; }
+  else if (mp.bounds) { const [x0, z0, x1, z1] = mp.bounds; if (p.cx * C < x0 - 8 || p.cx * C > x1 + 8 || p.cz * C < z0 - 8 || p.cz * C > z1 + 8) return 'far'; }
   return null;
 }
 // place a piece for an entity (you or a bot) — returns true if it went up
@@ -134,7 +136,7 @@ export function placePiece(e, p) {
 
 // ---------- local player controls ----------
 function toggle(force) {
-  const e = G.local; if (!G.match?.br || !e?.alive || e.dropping) { G.buildMode = false; return; }
+  const e = G.local; if (!G.match?.build || !e?.alive || e.dropping) { G.buildMode = false; return; }
   G.buildMode = force === undefined ? !G.buildMode : !!force;
   if (G.buildMode) { e.ads = false; sfx.equip?.(); }
   renderBar();
@@ -156,6 +158,7 @@ function renderBar() {
 }
 
 export function initBuild() {
+  document.body.classList.add('canBuild'); const mb = document.getElementById('matsBox'); if (mb) mb.style.display = '';
   pieces = new Map(); occ = new Map(); n = 0; sel = 0; target = null; G.buildMode = false;
   group = new THREE.Group(); G.world.add(group);
   ghosts = {};
@@ -172,15 +175,24 @@ export function initBuild() {
   G.onBuildBlast = (at, R, dmg) => { for (const p of [...pieces.values()]) { const d = p.mesh.position.distanceTo(at); if (d < R + 4) damagePiece(p.id, dmg * Math.max(.3, 1 - d / (R + 4)), true); } };
 }
 export function clearBuild() {
-  G.buildMode = false; hide('buildBar');
+  G.buildMode = false; hide('buildBar'); document.body.classList.remove('canBuild'); lastMats = '';
   for (const p of pieces.values()) for (const b of p.boxes) removeBox(b);
   pieces.clear(); occ.clear();
   if (group) { group.parent?.remove(group); disposeGroup(group); group = null; }
   G.onBuildToggle = G.onBuildPlace = G.onBuildDigit = G.onBuildWheel = G.onBuildMat = G.onBuildHit = G.onBuildBlast = null;
 }
-let lastBarSig = '';
+let lastBarSig = '', lastMats = '';
+// remove every piece (new duel round)
+export function resetBuilds() { for (const id of [...pieces.keys()]) { const p = pieces.get(id); for (const b of p.boxes) removeBox(b); group.remove(p.mesh); } pieces.clear(); occ.clear(); }
+// building outside Battle Royale: everyone gets materials (refilled when they respawn)
+export const MODE_MATS = { wood: 400, stone: 250, metal: 150 };
+export function giveModeMats(e) { e.mats = { ...MODE_MATS }; e.buildMat = e.buildMat || 'wood'; }
 export function updateBuild() {
   const e = G.local;
+  if (e && !G.match?.br && e.mats) { // (Battle Royale draws this in its own HUD)
+    const sig = JSON.stringify(e.mats) + e.buildMat;
+    if (sig !== lastMats) { lastMats = sig; $('matsBox').innerHTML = Object.entries(BUILD.mats).map(([k, v]) => `<div class="mt ${e.buildMat === k ? 'on' : ''}">${v.icon}<b>${e.mats[k]}</b></div>`).join(''); }
+  }
   for (const g of Object.values(ghosts)) g.visible = false;
   if (!G.buildMode || !e?.alive) { target = null; if (lastBarSig) { lastBarSig = ''; hide('buildBar'); } return; }
   const type = BUILD.pieces[sel].id;
@@ -192,7 +204,7 @@ export function updateBuild() {
 
 // ---------- bots: throw up a wall between themselves and whoever is shooting them ----------
 export function botPanicBuild(b, threat) {
-  const now = performance.now(); if (!group || now < (b.ai.buildT || 0) || !b.mats) return false;
+  const now = performance.now(); if (!G.match?.build || !group || now < (b.ai.buildT || 0) || !b.mats) return false;
   const mt = MATS.find(k => b.mats[k] >= BUILD.cost); if (!mt) return false;
   b.ai.buildT = now + 3000 + Math.random() * 3000; b.buildMat = mt;
   const dx = threat.pos.x - b.pos.x, dz = threat.pos.z - b.pos.z, pcx = Math.floor(b.pos.x / C), pcz = Math.floor(b.pos.z / C), lv = Math.max(0, Math.floor((b.pos.y + .7) / C));

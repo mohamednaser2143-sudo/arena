@@ -11,11 +11,13 @@ import { updateLocal, setPlayerHooks, resetViewModel, switchSlot, shake } from '
 import { hudShow, renderHud, hitMarker, damageFrom, killfeedLine, banner, killBanner, flashScreen } from './hud.js';
 import { $, show, hide, toast, esc, chatLine, setChatHandler, canChat } from './ui.js';
 import { sfx } from './audio.js';
-import { A, submitMatch, levelProgress } from './account.js';
+import { A, submitMatch, levelProgress, bpXp } from './account.js';
+import { BATTLE_PASS, bpTier } from './config.js';
 import * as net from './net.js';
 import { setupBREntity, initBR, clearBR, startDrops, updateBR, brAfterDeath, brWinner, brNet, startSpectate, aliveGroups } from './br.js';
 import { tr } from './i18n.js';
-import { buildNet } from './build.js';
+import { structNet } from './structs.js';
+import { buildNet, initBuild, clearBuild, updateBuild, resetBuilds, giveModeMats } from './build.js';
 
 let onExit = null;
 export function setMatchExit(fn) { onExit = fn; }
@@ -34,6 +36,7 @@ export function startMatch(cfg) {
   applyTheme(map.theme);
   const m = G.match = {
     online: !!cfg.online, hostId: cfg.hostId || G.myId, mode, M, mapId, map, seed, over: false, frozen: false,
+    build: cfg.build ?? !!M.br, // Build / No Build
     startedAt: performance.now(), endsAt: M.time ? performance.now() + M.time * 1000 : 0,
     teamScore: { red: 0, blue: 0 }, roundWins: { red: 0, blue: 0 }, round: 0, roster: cfg.roster, diffs: [],
     stats: {}, submitted: false, damage: 0,
@@ -62,7 +65,11 @@ export function startMatch(cfg) {
   }
   G.cam.pitch = 0;
   if (M.br) { initBR(m); startDrops(m); $('arRow').style.display = ''; }
-  else { $('arRow').style.display = 'none'; for (const e of G.entities.values()) spawn(e, true); }
+  else {
+    $('arRow').style.display = 'none';
+    if (m.build) { initBuild(m); for (const e of G.entities.values()) giveModeMats(e); }
+    for (const e of G.entities.values()) spawn(e, true);
+  }
   // UI
   hide('hubHud'); hide('menuPanel'); hide('endScreen'); hide('deathScreen'); hudShow(true);
   $('modeTag').textContent = `${M.icon} ${M.name} • ${mapInfo.icon} ${mapInfo.name}`;
@@ -112,7 +119,8 @@ function spawn(e, first = false) {
   e.pos.copy(p); e.vel.set(0, 0, 0); e.kb.set(0, 0, 0); e.target.copy(p);
   e.hp = e.maxHp; e.dead = false; e.avatar.group.visible = e.kind !== 'local';
   e.invulnUntil = performance.now() + (G.match.mode === 'duel' ? 0 : 1500);
-  e.resetAmmo(); e.slot = G.match.mode === 'gungame' ? e.slot : 'primary'; e.slideT = 0; e.healUntil = 0;
+  e.resetAmmo(); e.slot = G.match.mode === 'gungame' ? e.slot : 'primary'; e.slideT = 0; e.healUntil = 0; e.dashT = 0;
+  if (G.match.build && !G.match.M.br) giveModeMats(e); // building modes: fresh materials every life
   const look = new THREE.Vector3(-p.x, 0, -p.z).normalize();
   e.yaw = Math.atan2(-look.x, -look.z); e.pitch = 0; e.targetYaw = e.yaw;
   if (e.kind === 'local') { G.cam.yaw = e.yaw; G.cam.pitch = 0; hide('deathScreen'); resetViewModel(); sendState(true); }
@@ -196,6 +204,7 @@ function timeUp() {
   else { const top = Object.entries(m.stats).sort((a, b) => (b[1].gg - a[1].gg) || (b[1].kills - a[1].kills))[0]; finish({ player: top?.[0] }); }
 }
 function startRound(first) {
+  if (G.match?.build) resetBuilds(); // every duel round starts on a clean map
   const m = G.match; m.round++; m.roundOver = false; m.frozen = true;
   for (const e of G.entities.values()) if (e.connected) spawn(e);
   banner(`ROUND ${m.round}`, `${TEAMS.red.name} ${m.roundWins.red} — ${m.roundWins.blue} ${TEAMS.blue.name}  •  first to ${m.M.rounds}`, 'big');
@@ -246,12 +255,16 @@ async function sendResults(won) {
   box.innerHTML = '<div class="muted">Saving progress…</div>';
   try {
     const br = m.br ? { place: won ? 1 : (m.br.myPlace || aliveGroups(m).size + 1), players: m.br.total } : {};
+    const bp0 = bpTier(bpXp());
     const r = await submitMatch({ mode: m.mode, online: m.online, diff, won, kills: st.kills || 0, deaths: st.deaths || 0, headshots: st.hs || 0, damage: Math.round(m.damage), seconds, ...br });
     if (!r) return;
+    const bx = bpXp(), bp1 = bpTier(bx), bpInto = bx >= (BATTLE_PASS.tiers - 1) * BATTLE_PASS.tierXp ? BATTLE_PASS.tierXp : bx % BATTLE_PASS.tierXp;
     const lp = levelProgress();
     box.innerHTML = `<div class="rw"><span class="xpG">+${r.xp_gain} XP</span><span class="coinG">+${r.credit_gain} 🪙</span>${r.mult !== 1 ? `<span class="muted">×${r.mult} bonus</span>` : ''}</div>
       <div class="lvlRow"><b>Level ${lp.level}</b><div class="xpBar"><div style="width:${lp.into / lp.need * 100}%"></div></div><small>${lp.into} / ${lp.need}</small></div>
-      ${r.leveled_up ? `<div class="lvlUp">⭐ LEVEL UP! Level ${r.level} ⭐</div>` : ''}`;
+      ${r.leveled_up ? `<div class="lvlUp">⭐ LEVEL UP! Level ${r.level} ⭐</div>` : ''}
+      ${r.xp_gain ? `<div class="lvlRow bpRow"><b>⭐ ${tr('Battle Pass')} ${tr('Tier')} ${bp1}</b><div class="xpBar"><div style="width:${bpInto / BATTLE_PASS.tierXp * 100}%"></div></div><small>+${r.xp_gain}</small></div>` : ''}
+      ${bp1 > bp0 ? `<div class="lvlUp">🎁 ${tr('Battle Pass tier')} ${bp1}! ${tr('Claim your rewards in the Battle Pass')}</div>` : ''}`;
   } catch (err) { box.innerHTML = `<div class="muted">Couldn't save: ${esc(err.message)}</div>`; }
 }
 
@@ -273,7 +286,7 @@ export function leaveMatch() {
   if (m && !m.submitted && !m.over) sendResults(false);
   hide('endScreen'); hide('deathScreen'); hudShow(false); hide('scoreboard'); $('scope').style.display = 'none';
   if (m?.online) net.leaveParty();
-  if (m?.br) clearBR(); hide('brSpec'); hide('endSpec');
+  if (m?.br) clearBR(); else if (m?.build) clearBuild(); hide('brSpec'); hide('endSpec');
   G.match = null; G.camOverride = null;
   for (const e of [...G.entities.values()]) e.removeFromWorld();
   clearCombat();
@@ -321,7 +334,7 @@ function onNet(p) {
     case 'boom': remoteBoom(p); break;
     case 'score': if (!m.isAuth()) { m.teamScore = p.ts; m.roundWins = p.rw; m.endsAt = performance.now() + p.left * 1000; if (m.br && p.el != null) { const t0 = performance.now() - p.el * 1000; if (Math.abs(t0 - m.br.t0) > 1200) m.br.t0 = t0; } } break;
     case 'loot': brNet(p); break;
-    case 'build': buildNet(p); break;
+    case 'build': if (p.sh != null) structNet(p); else buildNet(p); break;
     case 'round': if (p.end) { m.roundWins = p.wins; roundEnd(p.winner); } if (p.start) startRound(false); break;
     case 'end': endMatch(p); break;
     case 'chat': chatLine(p.n, p.t, TEAMS[p.tm]?.css); break;
@@ -375,7 +388,7 @@ export function updateMatch(dt) {
   if (!m.over) { sendState(); if (auth) sendBots(); }
   // gun game: finishing the ladder (killing with the knife on the last tier) wins
   if (auth && m.mode === 'gungame' && !m.over) for (const [id, s] of Object.entries(m.stats)) if (s.ggWin) finish({ player: id });
-  if (m.br) updateBR(dt); else renderTop();
+  if (m.br) updateBR(dt); else { renderTop(); if (m.build) updateBuild(dt); }
   renderHud();
 }
 function renderTop() {

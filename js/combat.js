@@ -1,4 +1,5 @@
 // Shooting, damage, deaths, rockets, grenades and all the bullet effects.
+import { structBlast } from './structs.js';
 import { THREE, mat, burst } from './engine.js';
 import { G } from './state.js';
 import { WEAPONS, TEAMS } from './config.js';
@@ -24,7 +25,8 @@ export function traceShot(shooter, o, d, maxT) {
   const w = rayWorld(o, d, maxT);
   let best = w ? { t: w.t, point: w.point, normal: w.normal, box: w.box } : { t: maxT, point: o.clone().addScaledVector(d, maxT) };
   for (const e of G.entities.values()) {
-    if (!isEnemy(shooter, e) || !e.avatar.group.visible) continue;
+    // (alive, not 'visible': your own body is hidden in first person but you can still be shot!)
+    if (!isEnemy(shooter, e) || !e.alive) continue;
     for (const hb of e.hitboxes()) {
       const t = rayBox(o, d, hb.min, hb.max, best.t);
       if (t != null && t < best.t) best = { t, point: o.clone().addScaledVector(d, t), ent: e, part: hb.part };
@@ -298,6 +300,7 @@ function explodeAt(p, at) {
   if (p.kind === 'rocket' || p.kind === 'frag') {
     const R = p.kind === 'rocket' ? WEAPONS.rpg.splash : 13, base = p.kind === 'rocket' ? WEAPONS.rpg.dmg : WEAPONS.grenade.dmg;
     G.onBuildBlast?.(at, R, base * 1.6);
+    if (G.match?.map?.br) structBlast(at, R, base * 1.6);
     for (const e of G.entities.values()) {
       if (!e.alive) continue;
       const self = e.id === p.owner.id;

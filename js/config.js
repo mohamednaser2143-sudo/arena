@@ -5,7 +5,7 @@
 // ============================================================
 export const SUPABASE_URL = 'https://peztvgqqsffcztdfqchx.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlenR2Z3Fxc2ZmY3p0ZGZxY2h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MTIyOTEsImV4cCI6MjExMTA4ODI5MX0.jSOjHRIFnxLFZgnlTQRJKFEBjm3ybPrP9CD02a_0rsw';
-export const VERSION = '1.4';
+export const VERSION = '1.6';
 // PREVIEW = true builds the offline demo: no Supabase, everything unlocked, upgrades saved on this device
 export const PREVIEW = false;
 export const GAME_NAME = 'BASEPLATE ARENA';
@@ -14,6 +14,8 @@ export const PHYS = {
   gravity: 70, jump: 21, walk: 17, sprint: 25, crouch: 8, adsMult: .62,
   slideSpeed: 34, slideTime: .75, halfW: .8, height: 5.2, crouchHeight: 3.4, eye: 4.55, crouchEye: 2.9,
   step: .9, voidY: -40, airControl: 5,
+  // dash (Ctrl): a quick burst in the direction you're moving
+  dashSpeed: 78, dashTime: .17, dashCooldown: 1.4,
 };
 
 export const TEAMS = {
@@ -101,6 +103,17 @@ export const CAMOS = {
   gold:    { name: 'Gold',      price: 900,  color: 0xffc93c, metal: .95, rough: .2 },
   diamond: { name: 'Diamond',   price: 1400, color: 0x8ef2ff, metal: .5, rough: .1, emissive: 0x1aa6c4 },
   galaxy:  { name: 'Galaxy',    price: 1800, tex: 'stars' },
+  // ⭐ Battle Pass only (price -1 = can't be bought in the shop)
+  snowcamo:{ name: 'Snowdrift',  price: -1, bp: true, tex: 'camo', a: 0xe9eef3, b: 0x9aa8b8 },
+  sandstorm:{ name: 'Sandstorm', price: -1, bp: true, tex: 'camo', a: 0xd9b77a, b: 0x8a6a3e },
+  autumn:  { name: 'Autumn',     price: -1, bp: true, tex: 'camo', a: 0xb8501e, b: 0x5a3a1a },
+  jungle:  { name: 'Jungle Tiger',price: -1, bp: true, tex: 'stripes', a: 0x2f6a2a, b: 0x0e1f0c },
+  toxic:   { name: 'Toxic',      price: -1, bp: true, color: 0x7dff2a, emissive: 0x3aa800 },
+  ice:     { name: 'Glacier',    price: -1, bp: true, color: 0xbfefff, metal: .6, rough: .12, emissive: 0x2a7aa8 },
+  lava:    { name: 'Molten',     price: -1, bp: true, tex: 'lava' },
+  aurora:  { name: 'Aurora',     price: -1, bp: true, tex: 'aurora' },
+  dragon:  { name: 'Dragon Scale',price: -1, bp: true, tex: 'scales', a: 0xb01822, b: 0xffc13a },
+  void:    { name: 'Void',       price: -1, bp: true, color: 0x14081f, metal: .4, rough: .2, emissive: 0x7a2aff },
 };
 
 // ---------- MODES ----------
@@ -135,26 +148,29 @@ export const HOTBAR = ['h1', 'h2', 'h3', 'h4', 'h5'];
 export const STACK = { medkit: 3, grenade: 6, flash: 6, smoke: 6, overdrive: 4 };
 export const BR = {
   players: 16,            // default lobby size (players + bots)
-  dropHeight: 170,        // everyone glides in from here
-  glideFall: 24, glideSpeed: 34, diveFall: 60,
-  radius: 360,            // island radius (the storm starts outside it)
+  dropHeight: 210,        // everyone glides in from here
+  glideFall: 24, glideSpeed: 42, diveFall: 64,
+  radius: 900,            // island radius (the storm starts outside it) — a HUGE island with 4 biomes
   armorMax: 100,
   matsMax: 999, buildCost: 10,
   // pickaxe hits: which material each kind of object gives, and how much per hit (each object runs dry eventually)
-  harvest: { tree: ['wood', 12], crate: ['wood', 15], house: ['stone', 9], rock: ['stone', 12], metal: ['metal', 10] }, harvestCap: 90,
+  harvest: { tree: ['wood', 12], crate: ['wood', 15], wood: ['wood', 12], house: ['stone', 9], rock: ['stone', 12], ice: ['stone', 10], snow: ['stone', 4], cactus: ['wood', 8], metal: ['metal', 10] }, harvestCap: 90,
+  pickaxeStruct: 50,      // damage a pickaxe swing does to walls, roofs, trees, rocks and crates
   chestHold: 1.0,         // seconds you hold F to open a chest
   // storm: wait (s), shrink time (s), radius after this phase, damage/sec outside
-  phases: [[80, 45, 240, 2], [45, 40, 160, 3], [35, 35, 100, 5], [30, 30, 60, 8], [25, 25, 32, 11], [20, 20, 12, 15], [15, 25, 0, 20]],
+  phases: [[100, 70, 600, 1], [60, 55, 400, 2], [50, 50, 260, 4], [40, 45, 160, 6], [32, 40, 95, 8], [25, 32, 50, 11], [20, 25, 20, 15], [15, 25, 0, 20]],
 };
 // Gun Game ladder: 25 kills = 25 weapons (last one is the knife)
 export const GUN_GAME = ['ar', 'burst', 'smg', 'lmg', 'shotgun', 'dmr', 'sniper', 'rpg', 'uzi', 'revolver', 'ar', 'smg', 'burst', 'shotgun', 'dmr', 'sniper', 'lmg', 'uzi', 'pistol', 'revolver', 'shotgun', 'sniper', 'pistol', 'revolver', 'knife'];
 export const GUN_GAME_SIGHTS = { sniper: 'x8', dmr: 'x2', ar: 'reddot', burst: 'holo' };
 
 export const BOT_DIFF = {
-  easy:   { label: 'Easy',   react: 650, aim: 4.5, track: 2.5, xp: .5,  hs: .05, strafe: .4 },
-  normal: { label: 'Normal', react: 420, aim: 2.6, track: 4,   xp: 1,   hs: .15, strafe: .7 },
-  hard:   { label: 'Hard',   react: 260, aim: 1.4, track: 6.5, xp: 1.5, hs: .3,  strafe: 1 },
-  insane: { label: 'Insane', react: 150, aim: .7,  track: 10,  xp: 2,   hs: .45, strafe: 1.2 },
+  // react: ms before the first shot • aim: how far off (in world units at the target) the first shot is • track: how fast they follow you
+  // hs: headshot chance • strafe: dodge movement • dodge: chance to dash/jump away when shot at • sight: how far they can spot you
+  easy:   { label: 'Easy',   react: 600, aim: 2.4, track: 3.5, xp: .5,  hs: .06, strafe: .55, dodge: .12, sight: 1 },
+  normal: { label: 'Normal', react: 360, aim: 1.4, track: 6,   xp: 1,   hs: .2,  strafe: .85, dodge: .35, sight: 1.25 },
+  hard:   { label: 'Hard',   react: 230, aim: .8,  track: 9,   xp: 1.5, hs: .34, strafe: 1.05, dodge: .6, sight: 1.5 },
+  insane: { label: 'Insane', react: 140, aim: .45, track: 13,  xp: 2,   hs: .5,  strafe: 1.2, dodge: .85, sight: 1.8 },
 };
 export const BOT_NAMES = ['Viper', 'Ghost', 'Rogue', 'Blitz', 'Nova', 'Echo', 'Havoc', 'Raven', 'Jinx', 'Talon', 'Kodiak', 'Pyro', 'Zero', 'Atlas', 'Onyx', 'Sable', 'Falcon', 'Ember', 'Frost', 'Wraith', 'Bolt', 'Cobra', 'Drift', 'Fang', 'Hex', 'Lynx', 'Nyx', 'Orbit', 'Quill', 'Rook'];
 
@@ -162,7 +178,10 @@ export const levelNeed = (l) => 120 + (l - 1) * 45;
 
 export const TIPS = [
   'Right click to aim down sights — much more accurate.',
-  'Sprint (Shift) then crouch (C) to slide.',
+  'Press Ctrl to dash — great for dodging snipers.',
+  'Battle Royale: land on a roof and smash through it with your pickaxe to loot the house first.',
+  'Every match gives Battle Pass XP — check the ⭐ Battle Pass for free rewards.',
+  'The island has 4 biomes: snow, forest, desert and green valley. The pyramid in the desert hides a treasure room!',
   'Headshots do a lot more damage. Aim high!',
   'Upgrade your favourite gun in the Armory for more damage and less recoil.',
   'Snipers need the 8× scope: hold right click to zoom.',
@@ -217,6 +236,58 @@ export const COSMETICS = {
   emote_dance:   { kind:'emote', name:'Dance',        icon:'🕺', price:250 },
   emote_flex:    { kind:'emote', name:'Flex',         icon:'💪', price:300 },
   emote_spin:    { kind:'emote', name:'Spin',         icon:'🌀', price:300 },
+
+  // ---------- ⭐ BATTLE PASS ONLY (price -1 → only from the Battle Pass) ----------
+  skin_beanie:     { kind:'skin', name:'Snow Beanie',    icon:'🧶', price:-1, bp:true },
+  skin_cowboy:     { kind:'skin', name:'Cowboy Hat',     icon:'🤠', price:-1, bp:true },
+  skin_antlers:    { kind:'skin', name:'Forest Antlers', icon:'🦌', price:-1, bp:true },
+  skin_tophat:     { kind:'skin', name:'Top Hat',        icon:'🎩', price:-1, bp:true },
+  skin_headphones: { kind:'skin', name:'Headphones',     icon:'🎧', price:-1, bp:true },
+  skin_flame:      { kind:'skin', name:'Flame Crown',    icon:'🔥', price:-1, bp:true },
+  name_frost:      { kind:'name', name:'Frostbite',      icon:'🧊', price:-1, bp:true, color:'#a8ecff' },
+  name_lava:       { kind:'name', name:'Lava',           icon:'🌋', price:-1, bp:true, color:'#ff7a1a' },
+  name_toxic:      { kind:'name', name:'Toxic',          icon:'☢️', price:-1, bp:true, color:'#8dff3a' },
+  outfit_explorer: { kind:'outfit', name:'Explorer',      icon:'🧭', price:-1, bp:true, shirt:0xb89a6a, pants:0x5a4a32, skin:0xe0ac7e, extra:'pack', ex:0x6a4a2a },
+  outfit_ranger:   { kind:'outfit', name:'Forest Ranger', icon:'🌲', price:-1, bp:true, shirt:0x2f5a2a, pants:0x3a3020, skin:0xc68642, extra:'pack', ex:0x4a6a2a },
+  outfit_lumber:   { kind:'outfit', name:'Lumberjack',    icon:'🪓', price:-1, bp:true, shirt:0xb8261e, pants:0x2a3a5a, skin:0xffdbac, extra:'plaid', ex:0x1a1a1a },
+  outfit_sand:     { kind:'outfit', name:'Sand Raider',   icon:'🐪', price:-1, bp:true, shirt:0xe0c48a, pants:0xa8874e, skin:0x8d5524, extra:'scarf', ex:0x2a6ab8 },
+  outfit_yeti:     { kind:'outfit', name:'Yeti',          icon:'🦍', price:-1, bp:true, shirt:0xf4f8ff, pants:0xdfe8f2, skin:0x9ab8d0, extra:'fur', ex:0xffffff },
+  outfit_lava:     { kind:'outfit', name:'Magma Walker',  icon:'🌋', price:-1, bp:true, shirt:0x1e1412, pants:0x1e1412, skin:0x3a2a26, extra:'neon', ex:0xff6a1a },
+  outfit_frostking:{ kind:'outfit', name:'Frost King',    icon:'❄️', price:-1, bp:true, shirt:0x9ad8ff, pants:0x3a6aa8, skin:0xd8f2ff, extra:'cape', ex:0xe8f8ff, metal:true },
+  emote_salute:    { kind:'emote', name:'Salute',        icon:'🫡', price:-1, bp:true },
+  emote_shiver:    { kind:'emote', name:'Brrr!',         icon:'🥶', price:-1, bp:true },
+  emote_jacks:     { kind:'emote', name:'Jumping Jacks', icon:'🤸', price:-1, bp:true },
+  emote_robot:     { kind:'emote', name:'The Robot',     icon:'🤖', price:-1, bp:true },
+  emote_chicken:   { kind:'emote', name:'Chicken Dance', icon:'🐔', price:-1, bp:true },
+  emote_pushups:   { kind:'emote', name:'Push-ups',      icon:'💪', price:-1, bp:true },
+  emote_guitar:    { kind:'emote', name:'Air Guitar',    icon:'🎸', price:-1, bp:true },
+  emote_floss:     { kind:'emote', name:'Floss',         icon:'🦷', price:-1, bp:true },
+  emote_backflip:  { kind:'emote', name:'Backflip',      icon:'🤸‍♂️', price:-1, bp:true },
+  emote_victory:   { kind:'emote', name:'Crown Rise',    icon:'👑', price:-1, bp:true },
 };
+
+// ---------- ⭐ BATTLE PASS ----------
+// Earn Battle Pass XP from every match (the same XP you get for your level, plus mission XP).
+// Each tier needs `tierXp`. Free rewards are for everyone with an account, Premium ones need the pass (bought with coins).
+// A reward is 's:cosmetic', 'c:camo' or 'coins:N'. Change these and re-run the SQL to make a new season (bump `season`).
+export const BATTLE_PASS = {
+  season: 1, name: 'Season 1: Four Kingdoms', tiers: 40, tierXp: 500, price: 950,
+  free: {
+    1: 's:emote_salute', 3: 'coins:150', 5: 's:skin_beanie', 7: 'c:snowcamo', 9: 'coins:200', 11: 's:name_frost', 13: 's:emote_shiver',
+    15: 'c:sandstorm', 17: 'coins:250', 19: 's:outfit_explorer', 21: 's:emote_jacks', 23: 'coins:250', 25: 'c:autumn', 27: 's:skin_cowboy',
+    29: 'coins:300', 31: 's:name_toxic', 33: 'coins:300', 35: 'c:jungle', 37: 'coins:400', 40: 's:emote_robot',
+  },
+  premium: {
+    1: 's:outfit_ranger', 2: 'coins:100', 3: 's:emote_chicken', 4: 'c:toxic', 5: 'coins:150', 6: 's:skin_antlers', 7: 's:outfit_lumber', 8: 'coins:150',
+    9: 's:emote_pushups', 10: 'c:ice', 11: 'coins:200', 12: 's:skin_headphones', 13: 'coins:200', 14: 's:outfit_sand', 15: 's:emote_guitar',
+    16: 'coins:200', 17: 'c:lava', 18: 's:name_lava', 19: 'coins:250', 20: 's:outfit_yeti', 21: 'coins:250', 22: 's:emote_floss', 23: 'c:aurora',
+    24: 'coins:250', 25: 's:skin_tophat', 26: 'coins:300', 27: 's:outfit_lava', 28: 'coins:300', 29: 's:emote_backflip', 30: 'c:dragon',
+    31: 'coins:300', 32: 'coins:350', 33: 'c:void', 34: 'coins:350', 35: 's:skin_flame', 36: 'coins:400', 37: 's:emote_victory', 38: 'coins:450',
+    39: 'coins:500', 40: 's:outfit_frostking',
+  },
+};
+// list of {tier, track, reward} in order
+export const bpRewards = () => ['free', 'premium'].flatMap(track => Object.entries(BATTLE_PASS[track]).map(([t, r]) => ({ tier: +t, track, reward: r }))).sort((a, b) => a.tier - b.tier || (a.track === 'free' ? -1 : 1));
 export const FREE_COSMETICS = Object.keys(COSMETICS).filter(k => COSMETICS[k].price === 0);
+export const bpTier = (xp) => Math.min(BATTLE_PASS.tiers, Math.floor(Math.max(0, xp || 0) / BATTLE_PASS.tierXp) + 1);
 export const DEFAULT_LOOK = { skin: 'skin_default', name: 'name_white', outfit: 'outfit_default' };

@@ -217,6 +217,15 @@ const TR = {
   'Pick up (hold: open chests)': 'Al (basılı tut: sandık aç)', 'Build mode (Battle Royale)': 'İnşa modu (Battle Royale)', 'Drop the item you hold': 'Elindeki eşyayı bırak', 'Inventory (drag to reorder)': 'Envanter (sürükleyip düzenle)',
   'Hold F on a golden chest to open it — chests have the best loot.': 'Altın sandığı açmak için F\'yi basılı tut — en iyi ganimet sandıklarda.',
   'Press Q to build walls, floors, ramps and roofs. Farm materials with your pickaxe.': 'Duvar, zemin, rampa ve çatı yapmak için Q\'ya bas. Malzemeyi kazmanla topla.',
+  '🖱️ MOUSE SENSITIVITY': '🖱️ FARE HASSASİYETİ', 'Look': 'Bakış', 'Aiming (right click)': 'Nişan alırken (sağ tık)', 'Scopes (4× / 8×)': 'Dürbünler (4× / 8×)',
+  'Invert Y (up/down)': 'Y eksenini ters çevir (yukarı/aşağı)', '↺ Reset to default': '↺ Varsayılana dön', 'Tip: test it on the dummies in the lobby range.': 'İpucu: lobideki mankenlerde dene.', 'Off': 'Kapalı',
+  '⚙️ Settings (Esc)': '⚙️ Ayarlar (Esc)',
+  'Copper Canyon': 'Bakır Kanyon', 'Misty Meadows': 'Sisli Çayırlar', 'Salty Docks': 'Tuzlu Rıhtım', 'Windy Mills': 'Rüzgarlı Değirmenler', 'Maple Grove': 'Akçaağaç Korusu', 'Coral Cove': 'Mercan Koyu', 'Iron Yard': 'Demir Avlu',
+  'N: full map': 'N: tam harita', 'N to close': 'Kapatmak için N', 'Full map (Battle Royale)': 'Tam harita (Battle Royale)',
+  'Dash': 'Atılma', 'Ctrl (or C)': 'Ctrl (veya C)', 'DASH': 'ATILMA', 'Press Ctrl to dash — dodge shots and close the gap fast.': 'Atılmak için Ctrl\'ye bas — kurşunlardan kaç ve mesafeyi hızla kapat.',
+  '🔨 BUILDING': '🔨 İNŞA', '🔨 Build': '🔨 İnşa', '🚫 No Build': '🚫 İnşa Yok', 'Everyone (bots too) can build walls, floors, ramps and roofs. Press Q in game.': 'Herkes (botlar da) duvar, zemin, rampa ve çatı yapabilir. Oyunda Q\'ya bas.',
+  'Pure gunfights — nobody can build.': 'Saf silah savaşı — kimse inşa edemez.', '🪂 Battle Royale 🔨': '🪂 Battle Royale 🔨', '🪂 Battle Royale — No Build': '🪂 Battle Royale — İnşa Yok',
+  '👥 BR Duos 🔨': '👥 İkili BR 🔨', '👥 BR Duos — No Build': '👥 İkili BR — İnşa Yok', '🔎 Find loot and chests! F picks up, hold F opens chests': '🔎 Ganimet ve sandık bul! F alır, F basılı tutunca sandık açılır',
   // ---- loading tips ----
   'Headshots do way more damage — aim for the head!': 'Kafa vuruşları çok daha fazla hasar verir — kafaya nişan al!',
   'Right click to aim down sights. Snipers get a real scope.': 'Nişan almak için sağ tıkla. Keskin nişancı tüfeklerinin gerçek dürbünü var.',
@@ -225,6 +234,22 @@ const TR = {
   'Scopes and attachments work on every gun once you buy them.': 'Dürbün ve eklentileri bir kez alınca her silahta kullanabilirsin.', 'Press X in the lobby to emote.': 'Lobide dans etmek için X\'e bas.',
   'Shoot the dummies in the lobby range to test your loadout.': 'Teçhizatını denemek için lobideki mankenlere ateş et.', 'Flashbangs blind anyone looking at them — look away!': 'Flaş bombası ona bakan herkesi kör eder — başka yöne bak!',
   'Press P to switch between first and third person.': 'Birinci ve üçüncü şahıs arasında geçmek için P\'ye bas.',
+  // v1.6 battle pass, biomes, breakable buildings
+  'Battle Pass': 'Savaş Bileti', '⭐ Battle Pass': '⭐ Savaş Bileti', 'Battle Pass reward': 'Savaş Bileti ödülü', '⭐ Battle Pass reward': '⭐ Savaş Bileti ödülü', 'tier': 'seviye', 'Tier': 'Seviye', 'TIER': 'SEVİYE',
+  'coins': 'jeton', 'Coins': 'Jeton', 'Gun skin': 'Silah kaplaması', 'Hat': 'Şapka', 'Outfit': 'Kıyafet', 'Emote': 'Hareket', 'Name colour': 'İsim rengi',
+  'CLAIMED': 'ALINDI', 'Premium': 'Premium', 'READY': 'HAZIR', 'Battle Pass complete!': 'Savaş Bileti tamamlandı!', 'every match gives Battle Pass XP': 'her maç Savaş Bileti XP\'si verir',
+  'PREMIUM ACTIVE': 'PREMIUM AKTİF', 'Unlock Premium': 'Premium\'u Aç', 'Claim': 'Al', '⭐ Premium unlocked!': '⭐ Premium açıldı!', 'Battle Pass tier': 'Savaş Bileti seviyesi',
+  'Claim your rewards in the Battle Pass': 'Ödüllerini Savaş Bileti\'nden al', 'Free': 'Ücretsiz', 'Season 1: Four Kingdoms': 'Sezon 1: Dört Krallık',
+  'Battle Pass: premium + all tiers': 'Savaş Bileti: premium + tüm seviyeler', 'Battle Pass maxed — claim your rewards!': 'Savaş Bileti tamamlandı — ödüllerini al!',
+  'Frozen North': 'Donmuş Kuzey', 'Deep Forest': 'Derin Orman', 'Sunscorch Desert': 'Kavurucu Çöl', 'Green Valley': 'Yeşil Vadi',
+  'Snow Beanie': 'Kar Beresi', 'Cowboy Hat': 'Kovboy Şapkası', 'Forest Antlers': 'Orman Boynuzları', 'Top Hat': 'Silindir Şapka', 'Headphones': 'Kulaklık', 'Flame Crown': 'Alev Tacı',
+  'Frostbite': 'Ayaz', 'Lava': 'Lav', 'Toxic': 'Zehirli', 'Explorer': 'Kaşif', 'Forest Ranger': 'Orman Korucusu', 'Lumberjack': 'Oduncu', 'Sand Raider': 'Kum Akıncısı', 'Yeti': 'Yeti',
+  'Magma Walker': 'Magma Yürüyüşçüsü', 'Frost King': 'Buz Kralı', 'Salute': 'Selam', 'Brrr!': 'Brrr!', 'Jumping Jacks': 'Zıplama', 'The Robot': 'Robot Dansı', 'Chicken Dance': 'Tavuk Dansı',
+  'Push-ups': 'Şınav', 'Air Guitar': 'Hava Gitarı', 'Floss': 'Floss', 'Backflip': 'Ters Takla', 'Crown Rise': 'Taç Yükselişi',
+  'Snowdrift': 'Kar Yığını', 'Sandstorm': 'Kum Fırtınası', 'Autumn': 'Sonbahar', 'Jungle Tiger': 'Orman Kaplanı', 'Glacier': 'Buzul', 'Molten': 'Erimiş', 'Aurora': 'Kutup Işığı', 'Dragon Scale': 'Ejder Pulu', 'Void': 'Boşluk',
+  'Polar Lodge': 'Kutup Kulübesi', 'Frostbite Peak': 'Ayaz Zirvesi', 'Icicle Inn': 'Buz Hanı', 'Glacier Gate': 'Buzul Kapısı', 'Snowy Summit': 'Karlı Doruk',
+  'Timber Hollow': 'Kereste Çukuru', 'Mossy Glade': 'Yosunlu Açıklık', 'Ranger Outpost': 'Korucu Karakolu', 'Sunbaked Ruins': 'Güneş Harabeleri', 'Cactus Canyon': 'Kaktüs Kanyonu',
+  'Oasis Springs': 'Vaha Pınarı', 'Mirage Market': 'Serap Pazarı', 'The Battle Pass': 'Savaş Bileti',
 };
 
 let compiled = null;

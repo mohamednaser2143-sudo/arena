@@ -387,7 +387,8 @@ tr.dead td{opacity:.5}
 #slots .sl.hb.empty{opacity:.45;border-style:dashed}
 #slots .sl.hb.on{transform:translateY(-6px)}
 #matsBox{display:none;position:fixed;right:18px;bottom:100px;gap:6px;flex-direction:column;align-items:flex-end}
-.isBR #matsBox{display:flex}
+.canBuild #matsBox{display:flex}
+.canBuild:not(.isBR) #matsBox{bottom:100px}
 .isBR .ammoBox{bottom:100px;right:110px}
 #matsBox .mt{display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:8px;background:#08111dcc;border:1px solid #ffffff1c;font-size:15px}
 #matsBox .mt b{font:900 15px monospace;min-width:34px;text-align:right}
@@ -426,3 +427,71 @@ tr.dead td{opacity:.5}
 .bp.on{border-color:#3da0ff;background:#123a66}
 .bp.mat{width:78px;border-color:#ffd34e88}.bp.mat b{font:900 12px monospace}
 @media(max-width:700px){.invSlots{grid-template-columns:repeat(3,minmax(0,1fr))}#slots .sl.hb{min-width:56px;width:56px;height:60px}}
+
+/* ===== v1.5: aiming reticles (red dot / holo / 2x) + a lighter 4x scope ===== */
+#reticle{position:fixed;inset:0;z-index:27;pointer-events:none;display:none}
+#reticle.reddot,#reticle.holo,#reticle.x2{display:block}
+#reticle i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#reticle.reddot .r1{width:6px;height:6px;border-radius:50%;background:#ff3030;box-shadow:0 0 6px 2px #ff303099,0 0 1px #fff}
+#reticle.holo .r1{width:3px;height:3px;border-radius:50%;background:#7dff8a;box-shadow:0 0 5px #7dff8a}
+#reticle.holo .r2{width:44px;height:44px;border-radius:50%;border:2px solid #7dff8a;box-shadow:0 0 6px #7dff8a99,inset 0 0 6px #7dff8a66}
+#reticle.holo .r3{width:2px;height:12px;top:calc(50% + 28px);background:#7dff8a;box-shadow:0 0 4px #7dff8a}
+#reticle.x2{background:radial-gradient(circle at 50% 50%,transparent 0,transparent 30vmin,rgba(0,0,0,.35) 33vmin,rgba(0,0,0,.75) 40vmin)}
+#reticle.x2 .r1{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:10px solid #ff3a3a;transform:translate(-50%,0);filter:drop-shadow(0 0 3px #ff3a3a)}
+#reticle.x2 .r2{width:60px;height:1.5px;background:#111c;box-shadow:0 0 0 .5px #fff3}
+#reticle.x2 .r3{width:1.5px;height:30px;transform:translate(-50%,6px);background:#111c;box-shadow:0 0 0 .5px #fff3}
+/* 4x: wider, lighter lens than the sniper's 8x */
+#scope.x4{background:radial-gradient(circle at 50% 50%,transparent 0,transparent 41vmin,rgba(0,0,0,.6) 42vmin,#000 46vmin)}
+#scope.x4 .scopeRing{width:84vmin;height:84vmin;box-shadow:inset 0 0 40px #0008,0 0 0 2px #111}
+#scope.x4 .scopeH{left:calc(50% - 40vmin);width:80vmin;background:linear-gradient(90deg,#000 0 42%,transparent 42% 58%,#000 58%)}
+#scope.x4 .scopeV{top:calc(50% + 2vmin);height:38vmin;background:#000}
+#scope.x4:after{width:3px;height:3px;margin:-1.5px;background:#ff3030}
+.sensBox{padding:10px 12px;border-radius:12px;background:#0c1828;border:1px solid #ffffff14;margin:6px 0}
+.sensRow{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr) 74px;gap:10px;align-items:center;margin:6px 0}
+.sensRow .seg{grid-column:2 / 4}
+.sensRow input[type=number]{width:74px;padding:6px;border-radius:8px;border:1px solid #33506f;background:#0d1a2b;color:#fff;font:700 14px monospace}
+#setBtn{position:fixed;right:14px;top:50px;z-index:31;display:none;border:0;border-radius:9px;padding:8px 12px;background:#08111dcc;color:#fff;font-weight:800;cursor:pointer;pointer-events:auto}
+.isBR #brHud{top:92px}
+#bigMap{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:70;padding:8px;border-radius:16px;background:#08111ef0;border:2px solid #ffffff33;pointer-events:none;text-align:center}
+#bigMap canvas{width:min(78vh,90vw);height:min(78vh,90vw);display:block;border-radius:10px}
+#bigMap small{color:#9fb0c4}
+#brHud{width:220px;height:220px}
+.mapHint{position:absolute;left:6px;bottom:4px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+
+/* ===== v1.5: dash bar, in-match settings ===== */
+.dashRow small{font:900 11px monospace;min-width:56px;color:#9fb0c4}
+.hpBar.dash{height:6px;background:#1a2230}
+#dashFill{height:100%;width:100%;background:#9fb0c4;transition:width .05s linear}
+.dashRow.ready #dashFill{background:linear-gradient(90deg,#3ddcff,#a6f3ff)}
+.dashRow.ready small{color:#8ff4ff}
+
+/* ===== v1.6 Battle Pass ===== */
+.sideBtn.pass{position:relative;border-color:#ffd34e88;background:linear-gradient(180deg,#3a2a08d9,#08111dd9)}
+.sideBtn.pass span{color:#ffe08a}
+.bpDot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ff3d5a;color:#fff;font:900 11px system-ui;align-items:center;justify-content:center;font-style:normal;box-shadow:0 0 0 2px #08111d}
+@media(max-height:820px){.hubSide{gap:4px!important}.sideBtn{height:48px}.sideBtn span{font-size:9px}}
+.bpHead{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,#1d2f52,#3a1d52 55%,#523a12);border:1px solid #ffd34e44}
+.bpSeason{font-weight:900;font-size:13px;letter-spacing:.08em;color:#ffe08a;text-transform:uppercase}
+.bpTierBig{font-size:15px;color:#cfe0f2;margin:2px 0 6px}.bpTierBig b{font-size:30px;color:#fff}
+.bpBar{width:min(340px,60vw);height:10px;border-radius:6px;background:#0008;overflow:hidden;margin-bottom:4px}.bpBar i{display:block;height:100%;background:linear-gradient(90deg,#ffd34e,#ff8a3d)}
+.bpActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bpPrem{padding:8px 12px;border-radius:10px;font-weight:900;background:#0006;color:#ffe08a;border:1px solid #ffd34e}
+.bpBuy{background:linear-gradient(180deg,#ffd34e,#e8a020)!important;color:#2a1a00!important}
+.bpWrap{grid-template-columns:minmax(220px,300px) minmax(0,1fr)}
+.bpTrack{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;scroll-behavior:auto;position:relative}
+.bpRowLbl{position:sticky;left:0;z-index:2;display:flex;flex-direction:column;justify-content:space-around;padding-top:22px;min-width:62px;background:#0a1424;border-radius:10px;font-size:11px;font-weight:900;text-align:center;color:#cfe0f2}
+.bpRowLbl span:first-child{color:#ffd34e}
+.bpCol{display:flex;flex-direction:column;gap:6px;min-width:88px}
+.bpNum{text-align:center;font:900 13px monospace;color:#7f93ad;padding:2px 0;border-radius:6px}
+.bpCol.reached .bpNum{color:#fff;background:#ffffff14}.bpCol.cur .bpNum{background:#ffd34e;color:#2a1a00}
+.bpCell{position:relative;height:104px;border-radius:12px;background:#0d1a2c;border:2px solid #ffffff14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;cursor:pointer;text-align:center}
+.bpCell.premium{background:linear-gradient(180deg,#3a2a0a,#1a1408);border-color:#ffd34e33}
+.bpCell.empty{background:#ffffff05;border-style:dashed;cursor:default}
+.bpCell small{font-size:10px;font-weight:700;color:#cfe0f2;line-height:1.1;max-height:2.3em;overflow:hidden}
+.bpIco{font-size:30px;line-height:1}.bpIco .ofSw{width:34px;height:34px;display:block;border-radius:8px}
+.bpCell.locked,.bpCell.needprem{opacity:.55}.bpCell.ready{border-color:#39ff88;box-shadow:0 0 14px #39ff8855;animation:bpPulse 1.4s infinite}
+.bpCell.got{border-color:#39ff8866}.bpCell.sel{outline:3px solid #fff;outline-offset:1px}
+.bpMark{position:absolute;top:4px;right:6px;font-style:normal;font-size:12px}
+@keyframes bpPulse{50%{box-shadow:0 0 4px #39ff8822}}
+.price.bpTag{background:linear-gradient(180deg,#ffd34e33,#ff8a3d22);color:#ffe08a;border:1px solid #ffd34e66;white-space:nowrap}
+@media(max-width:700px){.bpWrap{grid-template-columns:1fr}.bpCol{min-width:76px}.bpCell{height:90px}}

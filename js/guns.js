@@ -10,12 +10,18 @@ function camoTex(kind, a, b) {
   x.fillStyle = hx(a); x.fillRect(0, 0, 64, 64);
   if (kind === 'camo') { x.fillStyle = hx(b); for (let i = 0; i < 16; i++) { x.beginPath(); x.ellipse(Math.random() * 64, Math.random() * 64, 4 + Math.random() * 9, 3 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); } x.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 8; i++) { x.beginPath(); x.ellipse(Math.random() * 64, Math.random() * 64, 3 + Math.random() * 6, 2 + Math.random() * 4, Math.random() * 3, 0, 7); x.fill(); } }
   if (kind === 'stripes') { x.fillStyle = hx(b); for (let i = -64; i < 64; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 5, 0); x.lineTo(i + 25, 64); x.lineTo(i + 20, 64); x.fill(); } }
+  if (kind === 'scales') { for (let j = 0; j < 64; j += 8) for (let i = (j / 8) % 2 ? -4 : 0; i < 68; i += 8) { const g = x.createRadialGradient(i, j + 8, 1, i, j + 8, 8); g.addColorStop(0, hx(b)); g.addColorStop(.8, hx(a)); g.addColorStop(1, '#2a0408'); x.fillStyle = g; x.beginPath(); x.arc(i, j + 8, 6, Math.PI, 0); x.fill(); } }
+  if (kind === 'lava') { x.fillStyle = '#1c0f0c'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#ff6a1a'; x.lineWidth = 2.4; for (let i = 0; i < 9; i++) { x.beginPath(); let px = Math.random() * 64, py = Math.random() * 64; x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (Math.random() - .5) * 26; py += (Math.random() - .5) * 26; x.lineTo(px, py); } x.stroke(); } x.strokeStyle = '#ffd24a'; x.lineWidth = .8; x.stroke(); }
+  if (kind === 'aurora') { const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#0b1e3a'); g.addColorStop(.35, '#1aff9a'); g.addColorStop(.6, '#3a8bff'); g.addColorStop(.85, '#c04dff'); g.addColorStop(1, '#0b1e3a'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 14; i++) x.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 1, 1); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return (camoCache[key] = t);
 }
 export function camoMaterial(id) {
   const C = CAMOS[id] || CAMOS.none;
   if (C.tex === 'camo' || C.tex === 'stripes') return mat(0xffffff, { map: camoTex(C.tex, C.a, C.b), rough: .7 });
+  if (C.tex === 'scales') return mat(0xffffff, { map: camoTex('scales', C.a, C.b), metal: .45, rough: .35 });
+  if (C.tex === 'lava') return mat(0xffffff, { map: camoTex('lava', 0x1c0f0c, 0), emissive: 0xff4a0a, emissiveMap: camoTex('lava', 0x1c0f0c, 0), ei: 1.1, rough: .6 });
+  if (C.tex === 'aurora') return mat(0xffffff, { map: camoTex('aurora', 0, 0), emissive: 0x1a5a6a, ei: .5, rough: .25, metal: .3 });
   if (C.tex === 'stars') return mat(0xffffff, { map: tex('stars'), emissive: 0x2a1a6a, ei: .5, rough: .3 });
   return mat(C.color, { metal: C.metal ?? .3, rough: C.rough ?? .55, emissive: C.emissive ?? 0, ei: C.emissive ? .6 : 1 });
 }
@@ -85,13 +91,38 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
   // ---- attachments ----
   if (W && !W.melee && !W.utility) {
     const o = att.optic || W.sight;
-    if (o === 'reddot') { g.add(B(.22, .18, .3, dark, 0, sightY + .05, sightZ)); const dot = B(.04, .04, .02, new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0, sightY + .08, sightZ - .1); g.add(dot); sightY += .08; }
-    else if (o === 'holo') { g.add(B(.3, .3, .35, dark, 0, sightY + .1, sightZ)); const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .012, 6, 16), new THREE.MeshBasicMaterial({ color: 0x40ff60 })); ring.position.set(0, sightY + .14, sightZ - .1); g.add(ring); sightY += .14; }
-    else if (o === 'x2' || o === 'x4' || o === 'x8') {
-      const len = o === 'x2' ? .7 : o === 'x4' ? 1.0 : 1.4, r = o === 'x8' ? .13 : .1;
-      g.add(C(r, len, dark, 0, sightY + .14, sightZ - .1), B(.08, .12, .1, dark, 0, sightY, sightZ + .1), B(.08, .12, .1, dark, 0, sightY, sightZ - .3));
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(r * .85, 14), new THREE.MeshBasicMaterial({ color: 0x3a6ea8 })); lens.position.set(0, sightY + .14, sightZ - .1 - len / 2 - .01); lens.rotation.y = Math.PI; g.add(lens);
-      sightY += .14;
+    // optics are open frames with see-through glass, centred on the sight line, so aiming looks THROUGH them
+    // (the reticle itself is drawn on screen by player.js while aiming)
+    const glass = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
+    const frame = (w, h, d, t, y, z, m = dark) => {
+      g.add(B(w, t, d, m, 0, y + h / 2, z), B(w, t, d, m, 0, y - h / 2, z), B(t, h, d, m, -w / 2, y, z), B(t, h, d, m, w / 2, y, z));
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(w - t, h - t), glass); gl.position.set(0, y, z); g.add(gl);
+    };
+    if (o === 'reddot') {
+      const cy = sightY + .13;
+      g.add(B(.16, .07, .26, dark, 0, sightY + .02, sightZ));              // mount
+      frame(.26, .22, .05, .035, cy, sightZ - .12);
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(.012, 10), new THREE.MeshBasicMaterial({ color: 0xff2a2a })); dot.position.set(0, cy, sightZ - .14); dot.rotation.y = Math.PI; g.add(dot);
+      sightY = cy;
+    } else if (o === 'holo') {
+      const cy = sightY + .16;
+      g.add(B(.22, .08, .4, dark, 0, sightY + .03, sightZ));               // base
+      frame(.34, .27, .06, .04, cy, sightZ - .18);
+      g.add(B(.34, .04, .3, dark, 0, cy + .15, sightZ - .05));              // hood
+      sightY = cy;
+    } else if (o === 'x2' || o === 'x4' || o === 'x8') {
+      const len = o === 'x2' ? .6 : o === 'x4' ? 1.0 : 1.4, r = o === 'x8' ? .13 : o === 'x4' ? .11 : .1, cy = sightY + .15;
+      g.add(B(.08, .12, .1, dark, 0, sightY + .03, sightZ + .1), B(.08, .12, .1, dark, 0, sightY + .03, sightZ - .3));
+      if (o === 'x2') {
+        // short open tube: two rings joined by thin rails, glass at the front
+        for (const z of [sightZ + .15, sightZ - .1 - len / 2]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, .022, 6, 18), dark); ring.position.set(0, cy, z); g.add(ring); }
+        for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) g.add(B(.025, .025, len + .25, dark, Math.cos(a) * r, cy + Math.sin(a) * r, sightZ - .1 - len / 4 + .1));
+        const gl = new THREE.Mesh(new THREE.CircleGeometry(r * .92, 16), glass); gl.position.set(0, cy, sightZ - .1 - len / 2); g.add(gl);
+      } else {
+        g.add(C(r, len, dark, 0, cy, sightZ - .1));
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(r * .85, 14), new THREE.MeshBasicMaterial({ color: 0x3a6ea8 })); lens.position.set(0, cy, sightZ - .1 - len / 2 - .01); lens.rotation.y = Math.PI; g.add(lens);
+      }
+      sightY = cy;
     }
     if (att.barrel === 'supp') { g.add(C(.1, .8, dark, 0, barrelY, muzzleZ - .4)); muzzleZ -= .8; }
     else if (att.barrel === 'comp') { g.add(B(.18, .18, .3, steel, 0, barrelY, muzzleZ - .15)); muzzleZ -= .3; }

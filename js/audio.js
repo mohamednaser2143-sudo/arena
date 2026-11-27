@@ -72,6 +72,7 @@ export const sfx = {
   deny: () => tone(150, .15, 'square', .1),
   bow: () => { tone(420, .12, 'triangle', .14, .45); noise(.06, .1, 3000, 'highpass'); },
   boom: () => { noise(.7, .6, 220, 'lowpass'); tone(70, .5, 'sine', .4, .4); },
+  crack: () => { noise(.22, .32, 700, 'lowpass'); tone(140, .14, 'square', .07, .5); },
   bed: () => { tone(520, .2, 'sawtooth', .14, .5); tone(330, .45, 'sawtooth', .14, .4, .18); noise(.4, .25, 300, 'lowpass', .1); },
   kill: () => { tone(988, .08, 'square', .09); tone(1480, .16, 'square', .08, 0, .08); },
   death: () => { tone(300, .5, 'sawtooth', .14, .3); },

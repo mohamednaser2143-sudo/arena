@@ -205,7 +205,7 @@ export function startPartyMatch(decorateBot = null) {
   const tally = {}; for (const p of Object.values(P.players)) if (p.vote) tally[p.vote] = (tally[p.vote] || 0) + 1;
   const top = Math.max(0, ...Object.values(tally)), best = Object.keys(tally).filter(k => tally[k] === top);
   const map = best.length ? best[Math.floor(Math.random() * best.length)] : MAP_KEYS[Math.floor(Math.random() * MAP_KEYS.length)];
-  const msg = { roster, hostId: G.myId, mode: S.mode, map: MODES[S.mode].br ? 'island' : map, quick: !!S.quick, seed: Math.floor(Math.random() * 1e9) };
+  const msg = { roster, hostId: G.myId, mode: S.mode, map: MODES[S.mode].br ? 'island' : map, quick: !!S.quick, seed: Math.floor(Math.random() * 1e9), build: S.build ?? !!MODES[S.mode].br };
   setHubMeta({ pc: null, pn: null, pm: null, pcap: null });
   sendOn(party, 'start', msg);
   return msg;
@@ -253,7 +253,7 @@ function onPartyLeave(id) {
 // tells the group to join it. Empty teams are filled with bots.
 let queue = null, qTimer = null;
 export const Q = { on: false, count: 0, left: 0, deadline: 0, mode: 'ffa' };
-const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4, br: 20, br2: 20 };
+const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4, br: 20, br2: 20, brz: 20, br2z: 20 };
 export const queueEvents = { onUpdate: null, onGo: null };
 function qMembers() {
   try { return Object.entries(queue?.presenceState() || {}).map(([id, a]) => ({ id, ...(a[0] || {}) })).sort((x, y) => (x.t - y.t) || (x.id < y.id ? -1 : 1)); } catch { return []; }

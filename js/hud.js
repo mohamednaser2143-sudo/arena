@@ -1,13 +1,17 @@
 // In-match HUD: health, ammo, weapons, crosshair hit markers, damage direction, kill feed, banners.
 import { THREE } from './engine.js';
 import { G } from './state.js';
-import { WEAPONS, SLOT_ORDER, TEAMS, RARITY } from './config.js';
+import { WEAPONS, SLOT_ORDER, TEAMS, RARITY, PHYS } from './config.js';
 import { $, esc } from './ui.js';
 
 export function hudShow(on) { $('hud').style.display = on ? 'block' : 'none'; }
 
 let lastSig = '';
 export function renderHud() {
+  { // dash cooldown
+    const e0 = G.local, cd = PHYS.dashCooldown * 1000, k = e0 ? Math.min(1, 1 - ((e0.dashReady || 0) - performance.now()) / cd) : 1;
+    const f = document.getElementById('dashFill'); if (f) { f.style.width = (k * 100) + '%'; f.parentElement.parentElement.classList.toggle('ready', k >= 1); }
+  }
   const e = G.local; if (!e) return;
   const id = e.weaponId(), W = WEAPONS[id], s = id ? e.stats_(id) : null, ws = id ? e.wstate(id) : null, now = performance.now();
   $('hpFill').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';

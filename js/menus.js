@@ -1,7 +1,7 @@
 // Every lobby menu: Play vs bots, Party, Quick Play, Loadout, Armory, Locker, Missions,
 // Profile, Leaderboards, Friends, Settings, Account and Admin.
 import { G, saveSettings } from './state.js';
-import { PREVIEW, MODES, WEAPONS, ATTACH, ATTACH_SLOTS, CAMOS, COSMETICS, BOT_DIFF, BOT_NAMES, SLOT_ORDER, canAttach, UPGRADE_COST, MAX_WEAPON_LEVEL, upgradeMult } from './config.js';
+import { PREVIEW, MODES, WEAPONS, ATTACH, ATTACH_SLOTS, CAMOS, COSMETICS, BOT_DIFF, BOT_NAMES, SLOT_ORDER, canAttach, UPGRADE_COST, MAX_WEAPON_LEVEL, upgradeMult, BATTLE_PASS, bpRewards, bpTier } from './config.js';
 import { MAP_INFO, MAP_KEYS } from './maps.js';
 import { weaponStats } from './entity.js';
 import { startMatch } from './match.js';
@@ -14,6 +14,7 @@ import {
   A, resetPreview, signIn, signUp, signOut, playAsGuest, validName, levelProgress, myLevel, credits, owns, weaponLevel, upgradeCost,
   myLoadout, myGear, saveLoadout, buyItem, upgradeWeapon, myLook, equipCosmetic, getMissions, claimMission, leaderboard, history,
   myFriends, addFriend, respondFriend, removeFriend, isAdmin, adminFind, adminSetPassword, adminUpdate, adminArena, adminArenaGet, refreshProfile,
+  bpXp, bpPremium, bpClaimed, bpBuy, bpClaimAll,
 } from './account.js';
 
 let hooks = { reenter: null, refreshCard: null, refreshGear: null };
@@ -33,7 +34,7 @@ const buyMsg = (name, price, every = false) => lang() === 'tr'
 
 export function setMenuHooks(h) {
   Object.assign(hooks, h);
-  net.partyEvents.onStart = (msg) => { closePanel(); net.leaveHub(); startMatch({ online: true, hostId: msg.hostId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed }); };
+  net.partyEvents.onStart = (msg) => { closePanel(); net.leaveHub(); startMatch({ online: true, hostId: msg.hostId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed, build: msg.build }); };
   net.partyEvents.onClosed = () => { toast('The party was closed'); if (current === 'party') openPanel('multi'); };
   net.partyEvents.onError = (r) => toast(r === 'full' ? 'Party is full' : 'That match already started');
   net.queueEvents.onGo = onQuickGo;
@@ -43,8 +44,9 @@ export function setMenuHooks(h) {
 export function openPanel(which) {
   G.uiOpen = 'panel'; current = which; if (document.pointerLockElement) document.exitPointerLock();
   unmountPreview();
-  show('menuPanel'); sfx.click(); body().onclick = null; $('menuPanel').classList.toggle('wide', ['loadout', 'armory', 'locker'].includes(which));
-  const map = { play: renderPlay, multi: renderMulti, party: renderParty, quick: renderQuick, loadout: renderLoadout, armory: renderArmory, locker: renderLocker, missions: renderMissions, profile: renderProfile, leader: renderLeader, friends: renderFriends, settings: renderSettings, account: renderAccount, admin: renderAdmin };
+  show('menuPanel'); sfx.click(); body().onclick = null; $('menuPanel').classList.toggle('wide', ['loadout', 'armory', 'locker', 'pass'].includes(which));
+  const map = { play: renderPlay, multi: renderMulti, party: renderParty, quick: renderQuick, loadout: renderLoadout, armory: renderArmory, locker: renderLocker, pass: renderPass, missions: renderMissions, profile: renderProfile, leader: renderLeader, friends: renderFriends, settings: renderSettings, account: renderAccount, admin: renderAdmin };
+  if (which === 'pass') { renderPass.scroll = null; bpSel = null; }
   (map[which] || renderPlay)();
 }
 export function closePanel() {
@@ -54,7 +56,8 @@ export function closePanel() {
 }
 
 // ================= PLAY VS BOTS =================
-let solo = { mode: 'ffa', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4, brSize: 16 };
+let solo = { mode: 'ffa', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4, brSize: 16, build: {} }; // build: per-mode Build / No Build choice
+const buildOn = (mode, S) => S[mode] ?? !!MODES[mode]?.br;
 const mapPicker = (id, cur, votes = null) => `<div class="mapPick" id="${id}">${[['random', '🎲', 'Random'], ...MAP_KEYS.map(k => [k, MAP_INFO[k].icon, MAP_INFO[k].name])].map(([k, ic, n]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${ic}</span>${n}${votes ? `<small> • ${votes[k] || 0}</small>` : ''}</button>`).join('')}</div>`;
 const modePicker = (id, cur) => `<div class="modePick" id="${id}">${Object.entries(MODES).map(([k, m]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${m.icon}</span><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>`;
 function renderPlay() {
@@ -69,9 +72,11 @@ function renderPlay() {
       : solo.mode === 'tdm' ? `<div class="lbl">TEAM SIZE</div>${seg('pTeam', [['2', '2v2'], ['3', '3v3'], ['4', '4v4']], solo.team)}`
       : M.br ? `<div class="lbl">PLAYERS (you + bots)</div>${seg('pBr', [['10', '10'], ['16', '16'], ['20', '20']], solo.brSize)}${M.squad > 1 ? '<p class="muted small">You get a bot teammate.</p>' : ''}`
       : `<div class="lbl">NUMBER OF BOTS</div>${seg('pBots', [['1', '1'], ['3', '3'], ['5', '5'], ['7', '7']], solo.bots)}`}
-    <button class="bigBtn" id="soloGo">▶ START ${M.name.toUpperCase()}</button>`;
+    <div class="lbl">🔨 BUILDING</div>${seg('pBuild', [['1', '🔨 Build'], ['0', '🚫 No Build']], buildOn(solo.mode, solo.build) ? '1' : '0')}
+    <p class="muted small">${buildOn(solo.mode, solo.build) ? 'Everyone (bots too) can build walls, floors, ramps and roofs. Press Q in game.' : 'Pure gunfights — nobody can build.'}</p>
+    <button class="bigBtn" id="soloGo">▶ START ${M.name.toUpperCase()}${buildOn(solo.mode, solo.build) ? ' • 🔨' : ''}</button>`;
   onSeg('pDiff', v => { solo.diff = v; renderPlay(); }); onSeg('pDuel', v => { solo.duel = +v; renderPlay(); });
-  onSeg('pTeam', v => { solo.team = +v; renderPlay(); }); onSeg('pBots', v => { solo.bots = +v; renderPlay(); }); onSeg('pBr', v => { solo.brSize = +v; renderPlay(); });
+  onSeg('pTeam', v => { solo.team = +v; renderPlay(); }); onSeg('pBots', v => { solo.bots = +v; renderPlay(); }); onSeg('pBr', v => { solo.brSize = +v; renderPlay(); }); onSeg('pBuild', v => { solo.build[solo.mode] = v === '1'; renderPlay(); });
   body().querySelector('#pMode').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx.click(); solo.mode = b.dataset.v; renderPlay(); } };
   body().querySelector('#pMap')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sfx.click(); solo.map = b.dataset.v; renderPlay(); } });
   body().querySelector('#soloGo').onclick = startSolo;
@@ -103,7 +108,7 @@ function startSolo() {
   }
   else roster = [me('ffa'), ...botRoster(solo.bots, 'ffa', solo.diff, used)];
   closePanel(); net.leaveHub();
-  startMatch({ online: false, roster, mode: solo.mode, map: solo.map === 'random' ? null : solo.map });
+  startMatch({ online: false, roster, mode: solo.mode, map: solo.map === 'random' ? null : solo.map, build: buildOn(solo.mode, solo.build) });
 }
 
 // ================= MULTIPLAYER =================
@@ -115,7 +120,7 @@ function renderMulti() {
   const pubs = net.hubPeople().filter(p => p.pc);
   body().innerHTML = `
     <div class="lbl">⚡ QUICK PLAY — get matched with other players (bots fill empty spots)</div>
-    <div class="qGrid">${[['br', '🪂 Battle Royale'], ['br2', '👥 Battle Royale Duos'], ['ffa', '💀 Free For All'], ['tdm', '🤝 Team Deathmatch'], ['gungame', '🔄 Gun Game'], ['duel1', '⚔️ Duel 1v1'], ['duel2', '⚔️ Duel 2v2']].map(([k, n]) => `<button class="qBtn ${k.startsWith('br') ? 'br' : ''}" data-q="${k}">${n}</button>`).join('')}</div>
+    <div class="qGrid">${[['br', '🪂 Battle Royale 🔨'], ['brz', '🪂 Battle Royale — No Build'], ['br2', '👥 BR Duos 🔨'], ['br2z', '👥 BR Duos — No Build'], ['ffa', '💀 Free For All'], ['tdm', '🤝 Team Deathmatch'], ['gungame', '🔄 Gun Game'], ['duel1', '⚔️ Duel 1v1'], ['duel2', '⚔️ Duel 2v2']].map(([k, n]) => `<button class="qBtn ${k.startsWith('br') ? 'br' : ''}" data-q="${k}">${n}</button>`).join('')}</div>
     <div class="twoCol">
       <div><div class="lbl">PRIVATE PARTY</div><button class="btn wide" id="mpCreate">＋ CREATE PARTY</button></div>
       <div><div class="lbl">JOIN WITH CODE</div><div class="row"><input id="mpCode" maxlength="6" placeholder="ABC123" autocomplete="off"><button class="btn" id="mpJoin">JOIN</button></div></div>
@@ -155,8 +160,9 @@ function renderParty() {
       ${M.br ? `<div class="lbl">PLAYERS (bots fill the rest)</div>${seg('hBrSize', [['10', '10'], ['16', '16'], ['20', '20']], S.size)}` : S.mode === 'duel' ? seg('hDuel', [['1', '1v1'], ['2', '2v2']], S.duelSize) : S.mode === 'tdm' ? seg('hTeam', [['2', '2v2'], ['3', '3v3'], ['4', '4v4']], S.teamSize) : `<div class="lbl">MATCH SIZE (with bots)</div>${seg('hSize', [['2', '2'], ['4', '4'], ['6', '6'], ['8', '8']], S.size)}`}
       <div class="lbl">EMPTY SPOTS</div>${seg('hBots', [['1', 'Fill with bots'], ['0', 'Real players only']], S.bots ? '1' : '0')}
       ${S.bots ? seg('hDiff', Object.entries(BOT_DIFF).map(([k, d]) => [k, d.label]), S.diff) : ''}
+      <div class="lbl">🔨 BUILDING</div>${seg('hBuild', [['1', '🔨 Build'], ['0', '🚫 No Build']], (S.build ?? !!M.br) ? '1' : '0')}
       <div class="lbl">WHO CAN JOIN</div>${seg('hPub', [['0', '🔒 Private'], ['1', '🌍 Public']], S.public ? '1' : '0')}
-      <button class="bigBtn" id="pStart">▶ START ${M.name.toUpperCase()}</button>` : `<p class="muted">Waiting for the host… (${M.icon} ${M.name})</p>`}
+      <button class="bigBtn" id="pStart">▶ START ${M.name.toUpperCase()}</button>` : `<p class="muted">Waiting for the host… (${M.icon} ${M.name} • ${(S.build ?? !!M.br) ? '🔨 Build' : '🚫 No Build'})</p>`}
     <button class="btn ghost" id="pLeave">← Leave party</button>`;
   const b = body();
   b.querySelector('#pcopy').onclick = async () => { try { await navigator.clipboard.writeText(P.code); toast('Code copied!'); } catch { toast('Code: ' + P.code); } };
@@ -165,8 +171,9 @@ function renderParty() {
   b.querySelector('#pVote')?.addEventListener('click', (e) => { const x = e.target.closest('button'); if (!x) return; sfx.click(); const v = x.dataset.v === 'random' ? null : x.dataset.v; net.setMyPartyInfo({ vote: v }); if (!P.isHost && P.players[G.myId]) { P.players[G.myId].vote = v; renderParty(); } });
   b.querySelector('#pLeave').onclick = async () => { await net.leaveParty(); openPanel('multi'); };
   if (P.isHost) {
-    b.querySelector('#hMode').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; const br = MODES[x.dataset.v]?.br; net.setSettings({ mode: x.dataset.v, ...(br && S.size < 10 ? { size: 16 } : !br && S.size > 8 ? { size: 6 } : {}) }); };
+    b.querySelector('#hMode').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; const br = MODES[x.dataset.v]?.br; net.setSettings({ mode: x.dataset.v, build: undefined, ...(br && S.size < 10 ? { size: 16 } : !br && S.size > 8 ? { size: 6 } : {}) }); };
     onSeg('hBrSize', v => net.setSettings({ size: +v }));
+    onSeg('hBuild', v => net.setSettings({ build: v === '1' }));
     onSeg('hDuel', v => net.setSettings({ duelSize: +v })); onSeg('hTeam', v => net.setSettings({ teamSize: +v })); onSeg('hSize', v => net.setSettings({ size: +v }));
     onSeg('hBots', v => net.setSettings({ bots: v === '1' })); onSeg('hDiff', v => net.setSettings({ diff: v })); onSeg('hPub', v => net.setSettings({ public: v === '1' }));
     b.querySelector('#pStart').onclick = hostStart;
@@ -178,13 +185,13 @@ function hostStart() {
   if (!S.bots && MODES[S.mode].teams && net.teamsFor(S.mode).some(t => !Object.values(P.players).some(p => p.team === t))) { toast('Both teams need a player (or turn on bots)'); return; }
   const msg = net.startPartyMatch(botGear); if (!msg) return; // bots get random loadouts before the roster is sent
   closePanel(); net.leaveHub();
-  startMatch({ online: true, hostId: G.myId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed });
+  startMatch({ online: true, hostId: G.myId, roster: msg.roster, mode: msg.mode, map: msg.map, seed: msg.seed, build: msg.build });
 }
 
 // ================= QUICK PLAY =================
 let quickMode = 'ffa', queuedAt = 0;
 async function renderQuick() {
-  const name = { br: '🪂 Battle Royale', br2: '👥 Battle Royale Duos', ffa: '💀 Free For All', tdm: '🤝 Team Deathmatch', gungame: '🔄 Gun Game', duel1: '⚔️ Duel 1v1', duel2: '⚔️ Duel 2v2' }[quickMode];
+  const name = { br: '🪂 Battle Royale 🔨', brz: '🪂 Battle Royale — No Build', br2: '👥 BR Duos 🔨', br2z: '👥 BR Duos — No Build', ffa: '💀 Free For All', tdm: '🤝 Team Deathmatch', gungame: '🔄 Gun Game', duel1: '⚔️ Duel 1v1', duel2: '⚔️ Duel 2v2' }[quickMode];
   title('⚡ Quick Play — ' + name);
   const Q = net.Q;
   if (Q.on && Q.mode !== quickMode) await net.leaveQueue();
@@ -195,15 +202,15 @@ async function renderQuick() {
     ${waited > 20 && Q.count <= 1 ? '<button class="btn wide" id="qBots">Nobody around — play vs bots instead</button>' : ''}
     <button class="btn ghost" id="qCancel">Cancel</button>`;
   body().querySelector('#qCancel').onclick = async () => { await net.leaveQueue(); openPanel('multi'); };
-  body().querySelector('#qBots')?.addEventListener('click', async () => { await net.leaveQueue(); solo.mode = quickMode.startsWith('duel') ? 'duel' : quickMode;  solo.duel = quickMode === 'duel2' ? 2 : 1; startSolo(); });
+  body().querySelector('#qBots')?.addEventListener('click', async () => { await net.leaveQueue(); solo.mode = quickMode.startsWith('duel') ? 'duel' : quickMode.replace(/z$/, ''); solo.build[solo.mode] = !quickMode.endsWith('z') && solo.mode.startsWith('br'); solo.duel = quickMode === 'duel2' ? 2 : 1; startSolo(); });
   clearTimeout(renderQuick._t); renderQuick._t = setTimeout(() => { if (current === 'quick' && net.Q.on) renderQuick(); }, 1000);
 }
 async function onQuickGo({ code, host, ids, mode }) {
   if (current === 'quick') body().innerHTML = '<div class="queue"><div class="spin"></div><b>Match found! Connecting…</b></div>';
   try {
     if (host) {
-      const real = mode.startsWith('duel') ? 'duel' : mode;
-      await net.createParty(code, { mode: real, bots: true, diff: 'normal', quick: true, duelSize: mode === 'duel2' ? 2 : 1, teamSize: 4, size: real.startsWith('br') ? 16 : 8 });
+      const real = mode.startsWith('duel') ? 'duel' : mode.replace(/z$/, ''), build = real.startsWith('br') ? !mode.endsWith('z') : false;
+      await net.createParty(code, { mode: real, bots: true, diff: 'normal', quick: true, duelSize: mode === 'duel2' ? 2 : 1, teamSize: 4, size: real.startsWith('br') ? 16 : 8, build });
       const t0 = Date.now(); while (Object.keys(net.P.players).length < ids.length && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 250));
       net.setSettings({ mode: real }); hostStart();
     } else await net.joinParty(code);
@@ -256,7 +263,7 @@ function renderArmory() {
       ${W.melee ? '' : ATTACH_SLOTS.map(slot => { const list = Object.entries(ATTACH).filter(([id, a]) => a.slot === slot && canAttach(armW, id)); if (!list.length) return ''; const cur = g.att[slot] || (slot === 'optic' ? W.sight : null);
         return `<div class="lbl">${slot === 'optic' ? '🔭 OPTIC / SCOPE' : slot === 'barrel' ? '🔩 BARREL' : slot === 'mag' ? '📦 MAGAZINE' : '✊ UNDERBARREL'}</div><div class="attRow">${slot !== 'optic' ? `<button class="att ${!cur ? 'on' : ''}" data-slot="${slot}" data-a="">None</button>` : ''}${list.map(([id, a]) => { const o = owns('a:' + id); return `<button class="att ${cur === id ? 'on' : ''} ${o ? '' : 'locked'}" data-slot="${slot}" data-a="${id}" title="${esc(a.desc || '')}">${a.icon} ${a.name}${o ? '' : ` <small>${cr(a.price)}</small>`}</button>`; }).join('')}</div>`; }).join('')}
       <div class="lbl">🎨 CAMO</div>
-      <div class="attRow">${Object.entries(CAMOS).map(([id, c]) => { const o = owns('c:' + id); return `<button class="att camo ${g.camo === id ? 'on' : ''} ${o ? '' : 'locked'}" data-camo="${id}"><i class="sw" style="background:${swatch(c)}"></i>${c.name}${o ? '' : ` <small>${cr(c.price)}</small>`}</button>`; }).join('')}</div>
+      <div class="attRow">${Object.entries(CAMOS).map(([id, c]) => { const o = owns('c:' + id); return `<button class="att camo ${g.camo === id ? 'on' : ''} ${o ? '' : 'locked'}" data-camo="${id}"><i class="sw" style="background:${swatch(c)}"></i>${c.name}${o ? '' : c.bp ? ` <small>⭐</small>` : ` <small>${cr(c.price)}</small>`}</button>`; }).join('')}</div>
     </div></div>`;
   mountPreview($('pvBox')); showGun(armW, g);
   body().onclick = async (e) => {
@@ -272,6 +279,7 @@ function renderArmory() {
       }
       if (cm) {
         const id = cm.dataset.camo;
+        if (!owns('c:' + id) && CAMOS[id].bp) { showGun(armW, { ...g, camo: id }); const r = BP_TIER_OF['c:' + id]; toast(tr('⭐ Battle Pass reward') + (r ? ` — ${r.track === 'premium' ? 'Premium' : 'Free'} ${tr('tier')} ${r.tier}` : '')); return; }
         if (!owns('c:' + id)) { if (A.guest) return toast('Camos need an account'); showGun(armW, { ...g, camo: id }); if (!(await ask(buyMsg(CAMOS[id].name, CAMOS[id].price, true), { yes: '🪙 ' + CAMOS[id].price }))) { showGun(armW, g); return; } await buyItem('c:' + id); sfx.buy(); }
         const gear2 = myGear(); gear2[armW].camo = id; await saveLoadout(myLoadout(), gear2); sfx.click();
       }
@@ -280,7 +288,10 @@ function renderArmory() {
   };
 }
 const hx = (n) => '#' + (n ?? 0).toString(16).padStart(6, '0');
-function swatch(c) { if (c.tex === 'stars') return 'linear-gradient(135deg,#120a2e,#6a3aff)'; if (c.a) return `linear-gradient(135deg,${hx(c.a)} 50%,${hx(c.b)} 50%)`; return hx(c.color); }
+// where a Battle Pass item comes from
+const BP_TIER_OF = Object.fromEntries(bpRewards().filter(r => !r.reward.startsWith('coins')).map(r => [r.reward, r]));
+const bpTag = (key) => { const r = BP_TIER_OF[key]; return `<span class="price bpTag" title="${tr('Battle Pass reward')}">⭐ ${r ? (r.track === 'premium' ? 'Premium' : 'Free') + ' ' + r.tier : 'Pass'}</span>`; };
+function swatch(c) { if (c.tex === 'aurora') return 'linear-gradient(135deg,#1aff9a,#3a8bff,#c04dff)'; if (c.tex === 'lava') return 'linear-gradient(135deg,#1c0f0c 40%,#ff6a1a 50%,#1c0f0c 60%)'; if (c.tex === 'scales') return `radial-gradient(circle,${hx(c.b)},${hx(c.a)})`; if (c.tex === 'stars') return 'linear-gradient(135deg,#120a2e,#6a3aff)'; if (c.a) return `linear-gradient(135deg,${hx(c.a)} 50%,${hx(c.b)} 50%)`; return hx(c.color); }
 
 // ================= LOCKER (hats, name colours, emotes) =================
 let lockTab = 'outfit';
@@ -294,7 +305,7 @@ function renderLocker() {
   const tryOwned = tc ? owns('s:' + tryOn) : true, tryOnNow = tc && tc.kind !== 'emote' && look[tc.kind] === tryOn;
   const tryBtn = !tc ? '' : tryOnNow ? '<span class="price owned">EQUIPPED</span>'
     : tryOwned ? (tc.kind === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn buy" data-eq="${tryOn}">EQUIP</button>`)
-    : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn buy" data-buy="${tryOn}">${cr(tc.price)}</button>`;
+    : tc.bp ? bpTag('s:' + tryOn) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn buy" data-buy="${tryOn}">${cr(tc.price)}</button>`;
   body().innerHTML = `<div class="lockWrap">
     <div class="pvCol">
       <div class="pvBox" id="pvBox"><span class="pvHint">Drag to spin</span></div>
@@ -305,7 +316,7 @@ function renderLocker() {
       ${seg('lkTab', [['outfit', '🧍 Outfits'], ['skin', '🎩 Hats'], ['name', '🏷️ Name colours'], ['emote', '🕺 Emotes']], lockTab)}${lockTab === 'outfit' ? '<p class="muted small">In team modes your shirt shows your team colour.</p>' : ''}
       <div class="cards lockCards">${items.map(([id, c]) => {
         const o = owns('s:' + id), on = lockTab !== 'emote' && look[lockTab] === id;
-        const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
+        const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : c.bp ? bpTag('s:' + id) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
         const sw = c.kind === 'outfit' ? `<i class="ofSw" style="background:linear-gradient(180deg,${hx(c.shirt)} 0 55%,${hx(c.pants)} 55%)"></i>` : c.kind === 'name' ? `<i class="ofSw" style="background:${c.color || '#fff'}"></i>` : '';
         return `<div class="card tryCard ${on ? 'eq' : ''} ${tryOn === id ? 'trying' : ''}" data-try="${id}"><div class="cIco">${sw || c.icon}</div><b>${c.name}</b>${st}</div>`;
       }).join('')}</div>
@@ -333,6 +344,78 @@ function renderLocker() {
     } catch (err) { sfx.deny(); toast(err.message); }
   };
 }
+
+// ================= ⭐ BATTLE PASS =================
+let bpSel = null; // reward being previewed: { tier, track, reward }
+function rewardInfo(rw) {
+  if (rw.startsWith('coins:')) return { icon: '🪙', name: `${rw.slice(6)} ${tr('coins')}`, kind: 'coins' };
+  const t = rw[0], id = rw.slice(2);
+  if (t === 'c') { const c = CAMOS[id]; return { icon: `<i class="ofSw" style="background:${swatch(c)}"></i>`, name: c.name, kind: 'camo', id }; }
+  const c = COSMETICS[id]; if (!c) return { icon: '❔', name: id, kind: '?' };
+  const sw = c.kind === 'outfit' ? `<i class="ofSw" style="background:linear-gradient(180deg,${hx(c.shirt)} 0 55%,${hx(c.pants)} 55%)"></i>` : c.kind === 'name' ? `<i class="ofSw" style="background:${c.color}"></i>` : c.icon;
+  return { icon: sw, name: c.name, kind: c.kind, id };
+}
+const KIND_LABEL = { coins: 'Coins', camo: 'Gun skin', skin: 'Hat', outfit: 'Outfit', emote: 'Emote', name: 'Name colour' };
+function renderPass() {
+  title('⭐ Battle Pass');
+  const B = BATTLE_PASS;
+  if (A.guest) { body().innerHTML = `<p><b>${B.name}</b></p>` + needAccount('The Battle Pass'); wireNeed(); return; }
+  const xp = bpXp(), tier = bpTier(xp), prem = bpPremium(), claimed = bpClaimed(), maxed = xp >= (B.tiers - 1) * B.tierXp;
+  const into = maxed ? B.tierXp : xp % B.tierXp, all = bpRewards();
+  const can = (r) => r.tier <= tier && (r.track === 'free' || prem) && !claimed.has(r.track + ':' + r.tier);
+  const ready = all.filter(can).length;
+  if (!bpSel) bpSel = all.find(r => !r.reward.startsWith('coins') && r.tier >= tier) || all[0];
+  const cell = (track, t) => {
+    const r = all.find(x => x.tier === t && x.track === track);
+    if (!r) return `<div class="bpCell empty"></div>`;
+    const inf = rewardInfo(r.reward), got = claimed.has(track + ':' + t), state = got ? 'got' : can(r) ? 'ready' : t > tier ? 'locked' : 'needprem';
+    return `<div class="bpCell ${track} ${state} ${bpSel && bpSel.tier === t && bpSel.track === track ? 'sel' : ''}" data-bp="${t}|${track}" title="${esc(inf.name)}"><div class="bpIco">${inf.icon}</div><small>${esc(inf.name)}</small>${got ? '<i class="bpMark">✓</i>' : state === 'locked' || state === 'needprem' ? '<i class="bpMark">🔒</i>' : ''}</div>`;
+  };
+  const sel = bpSel, si = rewardInfo(sel.reward);
+  const selState = claimed.has(sel.track + ':' + sel.tier) ? `<span class="price owned">${tr('CLAIMED')}</span>` : sel.track === 'premium' && !prem ? `<span class="price muted">⭐ ${tr('Premium')}</span>` : sel.tier > tier ? `<span class="price muted">🔒 ${tr('Tier')} ${sel.tier}</span>` : `<span class="price owned">${tr('READY')}</span>`;
+  body().innerHTML = `<div class="bpHead">
+      <div><div class="bpSeason">${esc(B.name)}</div><div class="bpTierBig">${tr('TIER')} <b>${tier}</b> / ${B.tiers}</div>
+        <div class="bar bpBar"><i style="width:${Math.round(into / B.tierXp * 100)}%"></i></div><small class="muted">${maxed ? tr('Battle Pass complete!') : `${into} / ${B.tierXp} XP • ${tr('every match gives Battle Pass XP')}`}</small></div>
+      <div class="bpActions">${prem ? `<span class="bpPrem on">⭐ ${tr('PREMIUM ACTIVE')}</span>` : `<button class="btn buy bpBuy" id="bpBuy">⭐ ${tr('Unlock Premium')} — ${cr(B.price)}</button>`}
+        <button class="btn ${ready ? 'good' : 'ghost'}" id="bpClaim" ${ready ? '' : 'disabled'}>🎁 ${tr('Claim')} ${ready ? '(' + ready + ')' : ''}</button></div>
+    </div>
+    <div class="lockWrap bpWrap">
+      <div class="pvCol"><div class="pvBox" id="pvBox"><span class="pvHint">Drag to spin</span></div>
+        <div class="pvBar"><div><small class="muted">${sel.track === 'premium' ? '⭐ Premium' : 'Free'} • ${tr('Tier')} ${sel.tier} • ${tr(KIND_LABEL[si.kind] || '')}</small><b>${si.icon} ${esc(si.name)}</b></div>${selState}</div></div>
+      <div class="bpTrack" id="bpTrack">
+        <div class="bpRowLbl"><span>⭐ Premium</span><span>Free</span></div>
+        ${Array.from({ length: B.tiers }, (_, i) => i + 1).map(t => `<div class="bpCol ${t === tier ? 'cur' : ''} ${t <= tier ? 'reached' : ''}"><div class="bpNum">${t}</div>${cell('premium', t)}${cell('free', t)}</div>`).join('')}
+      </div>
+    </div>`;
+  // preview the selected reward on your avatar / gun
+  mountPreview($('pvBox'));
+  const look = myLook(), lo = myLoadout(), gear = myGear();
+  if (si.kind === 'camo') showGun(lo.primary, { ...(gear[lo.primary] || {}), camo: si.id });
+  else if (si.kind === 'coins') showAvatar(look, { name: G.name, held: lo.primary, gear, emote: 'emote_cheer' });
+  else showAvatar(si.kind === 'emote' ? look : { ...look, [si.kind]: si.id }, { name: G.name, held: si.kind === 'emote' ? null : lo.primary, gear, emote: si.kind === 'emote' ? si.id : null });
+  const tk = $('bpTrack'), cur = tk.querySelector('.bpCol.cur');
+  tk.scrollLeft = current === 'pass' && renderPass.scroll != null ? renderPass.scroll : Math.max(0, (cur?.offsetLeft || 0) - tk.clientWidth / 2);
+  tk.onscroll = () => { renderPass.scroll = tk.scrollLeft; };
+  tk.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tk.scrollLeft += e.deltaY; e.preventDefault(); } };
+  body().onclick = async (e) => {
+    const c = e.target.closest('[data-bp]');
+    try {
+      if (c) { const [t, track] = c.dataset.bp.split('|'); bpSel = all.find(r => r.tier === +t && r.track === track); sfx.click(); renderPass(); return; }
+      if (e.target.closest('#bpBuy')) {
+        if (!(await ask(lang() === 'tr' ? `Premium Battle Pass'i ${B.price} jetona aç? ${B.tiers} seviyede ekstra ödüller.` : `Unlock the Premium Battle Pass for ${B.price} coins? You get the premium reward on every tier you reach.`, { yes: '🪙 ' + B.price }))) return;
+        await bpBuy(); sfx.buy(); toast(tr('⭐ Premium unlocked!'), 'good');
+        await claimNow(); renderPass(); return;
+      }
+      if (e.target.closest('#bpClaim')) { await claimNow(); renderPass(); }
+    } catch (err) { sfx.deny(); toast(err.message); }
+  };
+}
+async function claimNow() {
+  const r = await bpClaimAll(); const n = r?.rewards?.length || 0;
+  if (n) { sfx.buy(); toast((lang() === 'tr' ? `${n} ödül alındı!` : `Claimed ${n} reward${n > 1 ? 's' : ''}!`) + (r.coins ? ` +🪙${r.coins}` : ''), 'good'); hooks.refreshCard?.(); hooks.refreshGear?.(); }
+  return n;
+}
+export const bpReadyCount = () => { if (A.guest || !A.profile) return 0; const tier = bpTier(bpXp()), prem = bpPremium(), cl = bpClaimed(); return bpRewards().filter(r => r.tier <= tier && (r.track === 'free' || prem) && !cl.has(r.track + ':' + r.tier)).length; };
 
 // ================= MISSIONS =================
 async function renderMissions() {
@@ -429,8 +512,8 @@ function renderAccount() {
 
 // ================= SETTINGS =================
 const CONTROLS = [['W A S D', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
-  ['C / Ctrl', 'Crouch / slide (while sprinting)'], ['Space', 'Jump'], ['R', 'Reload'], ['1 2 3 4 / Wheel', 'Switch weapon'], ['Q', 'Last weapon'],
-  ['E', 'Throw utility'], ['P', 'Switch camera (1st / 3rd person)'], ['F', 'Pick up (hold: open chests)'], ['Q', 'Build mode (Battle Royale)'], ['G', 'Drop the item you hold'], ['I', 'Inventory (drag to reorder)'], ['Tab', 'Scoreboard'], ['T', 'Chat'], ['X', 'Emotes (lobby)'], ['M', 'Mute'], ['B', 'Fullscreen'], ['Esc', 'Free your mouse']];
+  ['Ctrl (or C)', 'Dash'], ['Space', 'Jump'], ['R', 'Reload'], ['1 2 3 4 / Wheel', 'Switch weapon'], ['Q', 'Last weapon'],
+  ['E', 'Throw utility'], ['P', 'Switch camera (1st / 3rd person)'], ['F', 'Pick up (hold: open chests)'], ['Q', 'Build mode (Battle Royale)'], ['G', 'Drop the item you hold'], ['I', 'Inventory (drag to reorder)'], ['N', 'Full map (Battle Royale)'], ['Tab', 'Scoreboard'], ['T', 'Chat'], ['X', 'Emotes (lobby)'], ['M', 'Mute'], ['B', 'Fullscreen'], ['Esc', 'Free your mouse']];
 function renderSettings() {
   title('⚙️ Settings');
   const s = G.settings;
@@ -438,7 +521,11 @@ function renderSettings() {
     <div class="lbl">🌐 LANGUAGE</div>${langSwitchHtml('sLang')}
     <div class="lbl">ACCOUNT</div><div class="row">${A.guest ? `<span>Guest: <b data-noi18n>${esc(G.name)}</b></span><button class="btn" id="sAcc">Sign in / Sign up</button>` : PREVIEW ? `<span><b data-noi18n>${esc(G.name)}</b> • <b class="coins">${cr(credits())}</b></span><button class="btn danger" id="sReset">Reset preview progress</button>` : `<span>Signed in as <b data-noi18n>${esc(A.profile.username)}</b></span><button class="btn" id="sAcc">Log out</button>`}</div>
     <div class="lbl">🎥 CAMERA <span class="muted">(press P in game)</span></div>${seg('sCam', [['1', 'First person'], ['3', 'Third person']], s.tp ? '3' : '1')}
-    <div class="lbl">MOUSE SENSITIVITY <span id="sensV">${s.sens.toFixed(2)}</span></div><input type="range" id="sSens" min="0.2" max="3" step="0.05" value="${s.sens}">
+    <div class="sensBox"><div class="lbl">🖱️ MOUSE SENSITIVITY</div>
+      ${[['sens', 'Look', 0.1, 4, 0.01], ['adsSens', 'Aiming (right click)', 0.2, 2, 0.01], ['scopeSens', 'Scopes (4× / 8×)', 0.2, 2, 0.01]].map(([k, n, lo, hi, st]) => `<div class="sensRow"><span>${n}</span><input type="range" data-sens="${k}" min="${lo}" max="${hi}" step="${st}" value="${s[k] ?? 1}"><input type="number" data-sensn="${k}" min="${lo}" max="${hi}" step="${st}" value="${(s[k] ?? 1).toFixed(2)}"></div>`).join('')}
+      <div class="sensRow"><span>Invert Y (up/down)</span>${seg('sInv', [['0', 'Off'], ['1', 'On']], s.invertY ? '1' : '0')}</div>
+      <div class="row"><button class="btn ghost sm" id="sensReset">↺ Reset to default</button><span class="muted small">Tip: test it on the dummies in the lobby range.</span></div>
+    </div>
     <div class="lbl">FIELD OF VIEW <span id="fovV">${s.fov}</span></div><input type="range" id="sFov" min="60" max="110" step="1" value="${s.fov}">
     <div class="lbl">VOLUME <span id="volV">${Math.round(s.volume * 100)}%</span></div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${s.volume}">
     <div class="lbl">SHADOWS</div>${seg('sSh', [['1', 'On'], ['0', 'Off (faster)']], s.shadows ? '1' : '0')}
@@ -448,7 +535,11 @@ function renderSettings() {
   b.querySelector('#sAcc')?.addEventListener('click', async () => { if (A.guest) openPanel('account'); else { await net.leaveParty(); await signOut(); location.reload(); } });
   b.querySelector('#sReset')?.addEventListener('click', async () => { if (await ask('Reset all preview coins, unlocks and upgrades?', { danger: true })) { resetPreview(); location.reload(); } });
   onSeg('sCam', v => { s.tp = v === '3'; saveSettings(); renderSettings(); });
-  b.querySelector('#sSens').oninput = (e) => { s.sens = +e.target.value; $('sensV').textContent = s.sens.toFixed(2); saveSettings(); };
+  const setSens = (k, v, from) => { const r = b.querySelector(`[data-sens="${k}"]`), lo = +r.min, hi = +r.max; v = Math.max(lo, Math.min(hi, +v || 1)); s[k] = v; if (from !== 'r') r.value = v; const nEl = b.querySelector(`[data-sensn="${k}"]`); if (from !== 'n') nEl.value = v.toFixed(2); saveSettings(); };
+  b.querySelectorAll('[data-sens]').forEach(r => r.oninput = () => setSens(r.dataset.sens, r.value, 'r'));
+  b.querySelectorAll('[data-sensn]').forEach(n => n.onchange = () => setSens(n.dataset.sensn, n.value, 'n'));
+  onSeg('sInv', v => { s.invertY = v === '1'; saveSettings(); renderSettings(); });
+  b.querySelector('#sensReset').onclick = () => { for (const k of ['sens', 'adsSens', 'scopeSens']) setSens(k, 1); s.invertY = false; saveSettings(); renderSettings(); };
   b.querySelector('#sFov').oninput = (e) => { s.fov = +e.target.value; $('fovV').textContent = s.fov; saveSettings(); };
   b.querySelector('#sVol').oninput = (e) => { setVolume(+e.target.value); $('volV').textContent = Math.round(s.volume * 100) + '%'; saveSettings(); };
   onSeg('sSh', v => { s.shadows = v === '1'; G.renderer.shadowMap.enabled = s.shadows; G.scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); }); saveSettings(); renderSettings(); });
@@ -457,12 +548,12 @@ function renderSettings() {
 // ================= ADMIN =================
 let adQ = '', adSel = null;
 // one-click admin tools (work on yourself or on any player)
-const QUICK = [['coins', '💰', '+1,000,000 coins'], ['unlock', '🔓', 'Unlock everything'], ['max', '⭐', 'Max all guns (★5)'], ['all', '👑', 'All of the above']];
+const QUICK = [['coins', '💰', '+1,000,000 coins'], ['unlock', '🔓', 'Unlock everything'], ['max', '⭐', 'Max all guns (★5)'], ['bp', '🎫', 'Battle Pass: premium + all tiers'], ['all', '👑', 'All of the above']];
 async function quickTool(uid, k, self) {
-  const ch = k === 'coins' ? { add_credits: 1000000 } : k === 'unlock' ? { unlock_all: true } : k === 'max' ? { max_weapons: true } : { add_credits: 1000000, unlock_all: true, max_weapons: true };
+  const ch = k === 'coins' ? { add_credits: 1000000 } : k === 'unlock' ? { unlock_all: true } : k === 'max' ? { max_weapons: true } : k === 'bp' ? { bp_max: true } : { add_credits: 1000000, unlock_all: true, max_weapons: true, bp_max: true };
   try {
     await adminArena(uid, ch); sfx.buy();
-    toast(k === 'coins' ? '+1,000,000 coins!' : k === 'unlock' ? 'Everything unlocked!' : k === 'max' ? 'All guns are ★5!' : 'Coins, every item and ★5 guns!', 'good');
+    toast(k === 'coins' ? '+1,000,000 coins!' : k === 'unlock' ? 'Everything unlocked!' : k === 'max' ? 'All guns are ★5!' : k === 'bp' ? 'Battle Pass maxed — claim your rewards!' : 'Coins, every item, ★5 guns and the Battle Pass!', 'good');
     if (self) { await refreshProfile(); hooks.refreshGear?.(); hooks.refreshCard?.(); } else renderAdmin();
   } catch (err) { toast(err.message); }
 }

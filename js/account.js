@@ -2,7 +2,7 @@
 // Every rule (prices, XP) is checked by the database functions in supabase/arena.sql.
 import { sb, online } from './net.js';
 import { G } from './state.js';
-import { WEAPONS, ATTACH, CAMOS, COSMETICS, FREE_COSMETICS, DEFAULT_LOOK, DEFAULT_LOADOUT, levelNeed, UPGRADE_COST, MAX_WEAPON_LEVEL , PREVIEW } from './config.js';
+import { WEAPONS, ATTACH, CAMOS, COSMETICS, FREE_COSMETICS, DEFAULT_LOOK, DEFAULT_LOADOUT, levelNeed, UPGRADE_COST, MAX_WEAPON_LEVEL, PREVIEW, BATTLE_PASS, bpTier, bpRewards } from './config.js';
 
 export const A = { user: null, profile: null, guest: true };
 const EMAIL_DOMAIN = 'players.example.com';   // same as BedWars so the same login works
@@ -75,18 +75,25 @@ function pSave(p) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch
 export function resetPreview() { try { localStorage.removeItem(PKEY); localStorage.removeItem('arena_guest_loadout'); localStorage.removeItem('arena_guest_gear'); } catch {} }
 function newPreviewProfile(username) {
   return { username, xp: 0, level: 1, credits: 1500, owned: [], weapon_levels: {}, loadout: null, gear: {}, equipped: {}, kills: 0, deaths: 0, headshots: 0,
-    wins: 0, matches: 0, damage: 0, play_seconds: 0, created_at: new Date().toISOString(), is_admin: true, banned: false, history: [] };
+    wins: 0, matches: 0, damage: 0, play_seconds: 0, bp_season: BATTLE_PASS.season, bp_xp: 0, bp_premium: false, bp_claimed: [], created_at: new Date().toISOString(), is_admin: true, banned: false, history: [] };
 }
-const priceOf = (key) => { const [t, id] = [key.slice(0, 1), key.slice(2)]; const src = { w: WEAPONS, a: ATTACH, c: CAMOS, s: COSMETICS }[t]; return src?.[id] ? (src[id].price || 0) : null; };
+const priceOf = (key) => { const [t, id] = [key.slice(0, 1), key.slice(2)]; const src = { w: WEAPONS, a: ATTACH, c: CAMOS, s: COSMETICS }[t]; return src?.[id] ? (src[id].price < 0 ? 'bp' : src[id].price || 0) : null; };
 function levelFor(xp) { let l = 1; while (xp >= levelNeed(l) && l < 300) { xp -= levelNeed(l); l++; } return l; }
 async function localRpc(name, a) {
   const p = A.profile; if (!p) throw new Error('not signed in');
   const fail = (m) => { throw new Error(m); };
   let out;
   switch (name) {
-    case 'fps_me': p.is_admin = true; out = p; break;
+    case 'fps_me': p.is_admin = true; if (p.bp_season !== BATTLE_PASS.season) Object.assign(p, { bp_season: BATTLE_PASS.season, bp_xp: 0, bp_premium: false, bp_claimed: [] }); out = p; break;
+    case 'fps_bp_buy': { if (p.bp_premium) fail('you already have the battle pass'); if (p.credits < BATTLE_PASS.price) fail('Not enough coins'); p.credits -= BATTLE_PASS.price; p.bp_premium = true; out = { credits: p.credits, bp_premium: true }; break; }
+    case 'fps_bp_claim_all': {
+      const tierNow = bpTier(p.bp_xp), got = []; let coins = 0; p.bp_claimed = p.bp_claimed || [];
+      for (const r of bpRewards()) { const k = r.track + ':' + r.tier; if (r.tier > tierNow || (r.track === 'premium' && !p.bp_premium) || p.bp_claimed.includes(k)) continue;
+        p.bp_claimed.push(k); if (r.reward.startsWith('coins:')) coins += +r.reward.slice(6); else if (!p.owned.includes(r.reward)) p.owned.push(r.reward); got.push(r); }
+      p.credits += coins; out = { rewards: got, coins }; break;
+    }
     case 'fps_buy': {
-      const price = priceOf(a.item); if (price == null) fail('unknown item');
+      const price = priceOf(a.item); if (price == null) fail('unknown item'); if (price === 'bp') fail('battle pass reward');
       if (owns(a.item)) fail('already owned'); if (p.credits < price) fail('Not enough coins');
       p.credits -= price; p.owned.push(a.item); out = { credits: p.credits }; break;
     }
@@ -106,7 +113,7 @@ async function localRpc(name, a) {
       const isBR = r.mode === 'br' || r.mode === 'br2';
       if (isBR && secs >= 40) { const players = Math.min(24, Math.max(2, r.players | 0)), place = won ? 1 : Math.min(players, Math.max(1, r.place | 0)); xp = Math.min(1100, xp + Math.round((players - place) * 160 / (players - 1) * mult)); }
       const cg = Math.round(xp * .8) + (won ? (isBR ? 100 : 25) : 0), old = p.level;
-      p.xp += xp; p.level = levelFor(p.xp); p.credits += cg; p.kills += k; p.deaths += Math.max(0, r.deaths | 0); p.headshots += hs; p.damage += dmg;
+      p.xp += xp; p.bp_xp = (p.bp_xp || 0) + xp; p.level = levelFor(p.xp); p.credits += cg; p.kills += k; p.deaths += Math.max(0, r.deaths | 0); p.headshots += hs; p.damage += dmg;
       p.wins += won ? 1 : 0; p.matches += secs >= 40 ? 1 : 0; p.play_seconds += secs;
       p.history = [{ won, mode: r.mode, online: false, diff: r.diff, kills: k, deaths: r.deaths | 0, headshots: hs, xp, created_at: new Date().toISOString() }, ...(p.history || [])].slice(0, 15);
       out = { xp_gain: xp, credit_gain: cg, level: p.level, leveled_up: p.level > old, mult }; break;
@@ -120,6 +127,7 @@ async function localRpc(name, a) {
       p.credits = Math.min(2e9, Math.max(0, p.credits + (c.add_credits | 0))); p.xp = Math.max(0, p.xp + (c.add_xp | 0)); p.level = levelFor(p.xp);
       const all = [...Object.keys(WEAPONS).map(k => 'w:' + k), ...Object.keys(ATTACH).map(k => 'a:' + k), ...Object.keys(CAMOS).map(k => 'c:' + k), ...Object.keys(COSMETICS).map(k => 's:' + k)];
       if (c.unlock_all) p.owned = all; else if (c.give_item && !p.owned.includes(c.give_item)) p.owned.push(c.give_item);
+      if (c.bp_max) { p.bp_xp = Math.max(p.bp_xp || 0, BATTLE_PASS.tiers * BATTLE_PASS.tierXp); p.bp_premium = true; }
       if (c.max_weapons) for (const k of Object.keys(WEAPONS)) p.weapon_levels[k] = MAX_WEAPON_LEVEL;
       else if (c.weapon) p.weapon_levels[c.weapon] = Math.max(1, Math.min(MAX_WEAPON_LEVEL, c.weapon_level | 0));
       out = p; break;
@@ -174,6 +182,12 @@ export function myLook() { return A.guest ? { ...DEFAULT_LOOK } : { ...DEFAULT_L
 export async function equipCosmetic(id) { const r = await rpc('fps_equip', { item: id }); A.profile.equipped = r; return r; }
 export const myEmotes = () => Object.keys(COSMETICS).filter(k => COSMETICS[k].kind === 'emote' && owns('s:' + k));
 
+// ⭐ battle pass
+export const bpXp = () => (A.profile?.bp_season ?? BATTLE_PASS.season) === BATTLE_PASS.season ? (A.profile?.bp_xp || 0) : 0;
+export const bpPremium = () => !!A.profile?.bp_premium && (A.profile?.bp_season ?? BATTLE_PASS.season) === BATTLE_PASS.season;
+export const bpClaimed = () => new Set(A.profile?.bp_claimed || []);
+export async function bpBuy() { const r = await rpc('fps_bp_buy'); await refreshProfile(); return r; }
+export async function bpClaimAll() { const r = await rpc('fps_bp_claim_all'); await refreshProfile(); return r; }
 export async function submitMatch(stats) { if (A.guest || !A.user) return null; const r = await rpc('fps_submit_match', { p: stats }); await refreshProfile(); return r; }
 export const getMissions = () => rpc('fps_get_missions');
 export async function claimMission(id) { const r = await rpc('fps_claim_mission', { mission_id: id }); await refreshProfile(); return r; }

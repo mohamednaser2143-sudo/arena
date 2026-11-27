@@ -13,9 +13,17 @@ A fast browser FPS (in the style of Roblox Rivals) built with three.js and Supab
 - **A 5-slot hotbar.** Slot 1 is your ⛏️ pickaxe, which you can't drop. Slots 2–5 hold anything: any guns, 4 medkits, grenades, whatever you want. Medkits and grenades stack.
 - **🎒 Inventory screen (I):** drag items to put them in any order, or drop them. G drops the item you're holding.
 - **🎁 Golden chests** in houses, towers and warehouses. Hold **F** to open one: you get a high-rarity gun, an item and materials.
-- **🔨 Building (Q):** walls, floors, ramps and roofs in wood, stone or metal, each tougher than the last. Press R to switch material. Farm materials with the pickaxe from trees, rocks, houses and crates. Bullets and explosions break builds, and bots build cover too.
+- **🔨 Building (Q):** walls, floors, ramps and roofs in wood, stone or metal, each tougher than the last. Press R to switch material. Farm materials with the pickaxe from trees, rocks, houses and crates. Bullets and explosions break builds, and bots build cover too. Every mode has a **Build / No Build** switch (Battle Royale defaults to Build, other modes to No Build). In normal modes with Build on, everyone starts with 400 wood, 250 stone and 150 metal, refilled when you respawn.
 - **🌀 Overdrive Grenade:** toss it at your feet to launch into the air and get 6 seconds of speed, fire rate and reload boost.
-- **A bigger island** with 11 towns.
+- **A HUGE island** (radius 890) split into **4 biomes**, each with its own buildings, towns and nature. Press **N** for the full map; the minimap follows you.
+  - ❄️ **Frozen North:** log cabins with snowy roofs, the big Polar Lodge, snowy mountains you can climb, pine trees, ice rocks and snowmen.
+  - 🌲 **Deep Forest:** wooden cabins, the Lumber Mill, lookout towers (Timber Hollow, Ranger Outpost) and very thick woods.
+  - 🏜️ **Sunscorch Desert:** flat-roofed adobe houses, cacti, red mesas, and **Sunbaked Ruins**, a stepped pyramid with a treasure room inside and a chest on top.
+  - 🌾 **Green Valley:** brick houses, red barns at Hilltop Farm and Windy Mills, hay bales and Harbor.
+  - 🏙️ **Crater City** in the middle has 3-storey towers with loot on every floor.
+- **Bigger buildings:** lots of 2- and 3-storey houses with stairs, loot on every floor and a chest on each upper floor. The island has about 175 chests in total.
+- **Break everything with the pickaxe ⛏️:** walls, roofs, trees, rocks, cacti, crates and snowmen all break. Land on a roof, smash through it, drop in and loot the house before anyone else. Rockets and grenades break things too. This works in Build *and* No Build. In Build mode, every swing also gives you materials.
+- **Fixed in 1.5:** you no longer get stuck inside your own builds. Red Dot, Holo and 2× now have see-through optics with proper reticles, the 4× has its own scope view, and there are new mouse sensitivity options.
 
 - **10, 16 or 20 players.** Real players come first and bots fill the rest. Online you can be up to 20 real players.
 - **Drop in:** everyone glides down onto the island. Steer with WASD, look where you want to land, and hold Shift to dive.
@@ -23,7 +31,6 @@ A fast browser FPS (in the style of Roblox Rivals) built with three.js and Supab
 - **The storm** shrinks in 6 phases, so stay inside the white circle on the minimap. It hurts more each phase, and armor doesn't help against it.
 - **No respawns.** Everything you carry drops when you die. You get a placement (#5 of 16), and you can spectate. In Duos you watch your teammate.
 - **Rewards:** the higher you place, the more XP you earn. A Victory Royale gives +100 bonus coins.
-- **The island** has 7 towns: Pine Village, Dusty Depot, Harbor, Old Factory, Crater City, Hilltop Farm and Sunny Shores. It also has lookout towers with better loot, forests and rocks.
 
 ## Ways to play
 - **Vs bots**: choose Easy, Normal, Hard or Insane bots. Harder bots give more XP (×0.5 up to ×2).
@@ -55,7 +62,7 @@ In the **🔧 Armory** you can customise every gun:
 | Left click | shoot |
 | Right click | aim down sights |
 | Shift | sprint |
-| C | crouch; while sprinting, it **slides** |
+| Ctrl (or C) | **dash** in the direction you're moving (1.4 s cooldown, shown under your health) |
 | Space | jump |
 | R | reload |
 | 1–4, Q, wheel | switch weapon |
@@ -68,9 +75,21 @@ In the **🔧 Armory** you can customise every gun:
 | Q | build mode (1-4 piece, R material, click to place) |
 | G | drop the item you're holding |
 | I | inventory (drag to reorder) |
+| N | full map (Battle Royale) |
+| O | settings in a match (mouse sensitivity, scope sensitivity, invert Y, FOV) |
+| B | fullscreen. This also stops Ctrl+W from closing the tab while you dash |
 
 ## Maps
 Warehouse, Desert Town, Neon Arena and Skyline.
+
+## ⭐ Battle Pass
+**Season 1: Four Kingdoms** has 40 tiers. Every match (and every mission) gives Battle Pass XP; each tier takes 500.
+- **Free track** (for everyone with an account): the Salute, Brrr! and Jumping Jacks emotes, a Snow Beanie and Cowboy Hat, the Explorer outfit, gun skins and coins.
+- **Premium track** (🪙 950 coins, once per season): 10 emotes (Chicken Dance, Air Guitar, Floss, Backflip, Crown Rise and more), 7 outfits (Forest Ranger, Lumberjack, Sand Raider, Yeti, Magma Walker, **Frost King** at tier 40), hats like the animated Flame Crown, gun skins (Glacier, Molten, Aurora, Dragon Scale, Void…) and lots of coins.
+- Click any reward to **preview it in 3D** on your character or gun. Press **Claim** to collect everything you've reached. The red badge on the button shows how many rewards are waiting.
+- Battle Pass items can't be bought in the shop; in the Locker and Armory they show ⭐ with the tier they come from.
+- **New season:** change `BATTLE_PASS` in `js/config.js` (bump `season`, pick new rewards), then run `supabase/arena.sql` again. Everyone starts the new season at tier 1.
+- **Admin:** 🛠️ Admin → "Battle Pass: premium + all tiers".
 
 ## Looks
 - **Outfits**: 11 avatar bodies, including Soldier, Ninja, Secret Agent, Mech Suit, Royal Guard and Golden Legend. In team modes your shirt shows your team colour.
@@ -79,6 +98,9 @@ Warehouse, Desert Town, Neon Arena and Skyline.
 
 ## Language
 The game comes in English and Türkçe. Switch on the start screen or in ⚙️ Settings.
+
+## Settings
+🖱️ **Mouse sensitivity** has separate sliders for **Look**, **Aiming** (right click) and **Scopes** (4×/8×), each with a number box, plus **Invert Y** and a reset button. During a match, the ⚙️ button opens Settings without leaving.
 
 ## Progress
 Progress is saved to your account: XP and levels, credits, unlocks, loadouts, upgrades, daily and weekly missions, leaderboards (XP, kills, headshots, wins) and match history.

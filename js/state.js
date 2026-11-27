@@ -10,7 +10,7 @@ export const G = {
   now: () => performance.now(),
   myId: (crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20),
   name: '',
-  settings: { sens: 1, volume: 0.6, shadows: true, fov: 72 },
+  settings: { sens: 1, adsSens: 1, scopeSens: 1, invertY: false, volume: 0.6, shadows: true, fov: 72 },
   cam: { yaw: 0, pitch: -0.25, dist: 15, first: false },
   input: { keys: {}, mouseL: false, mouseR: false, locked: false, typing: false },
   uiOpen: null,            // name of an open overlay (inventory/shop/etc) or null

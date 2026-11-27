@@ -31,6 +31,84 @@ create table if not exists public.fps_items (
   kind text not null,           -- weapon | attach | camo | skin | name | emote
   price int not null
 );
+-- ⭐ Battle Pass progress (added in v1.6 — safe to run on an existing database)
+alter table public.fps_profiles add column if not exists bp_season  int     not null default 1;
+alter table public.fps_profiles add column if not exists bp_xp      int     not null default 0;
+alter table public.fps_profiles add column if not exists bp_premium boolean not null default false;
+alter table public.fps_profiles add column if not exists bp_claimed text[]  not null default '{}';
+create table if not exists public.fps_bp_rewards (
+  season int not null, tier int not null, track text not null check (track in ('free','premium')),
+  reward text not null,          -- 's:cosmetic', 'c:camo' or 'coins:N'
+  primary key (season, tier, track)
+);
+alter table public.fps_bp_rewards enable row level security;
+delete from public.fps_bp_rewards where season = 1;
+insert into public.fps_bp_rewards (season, tier, track, reward) values
+  (1,1,'free','s:emote_salute'),
+  (1,1,'premium','s:outfit_ranger'),
+  (1,2,'premium','coins:100'),
+  (1,3,'free','coins:150'),
+  (1,3,'premium','s:emote_chicken'),
+  (1,4,'premium','c:toxic'),
+  (1,5,'free','s:skin_beanie'),
+  (1,5,'premium','coins:150'),
+  (1,6,'premium','s:skin_antlers'),
+  (1,7,'free','c:snowcamo'),
+  (1,7,'premium','s:outfit_lumber'),
+  (1,8,'premium','coins:150'),
+  (1,9,'free','coins:200'),
+  (1,9,'premium','s:emote_pushups'),
+  (1,10,'premium','c:ice'),
+  (1,11,'free','s:name_frost'),
+  (1,11,'premium','coins:200'),
+  (1,12,'premium','s:skin_headphones'),
+  (1,13,'free','s:emote_shiver'),
+  (1,13,'premium','coins:200'),
+  (1,14,'premium','s:outfit_sand'),
+  (1,15,'free','c:sandstorm'),
+  (1,15,'premium','s:emote_guitar'),
+  (1,16,'premium','coins:200'),
+  (1,17,'free','coins:250'),
+  (1,17,'premium','c:lava'),
+  (1,18,'premium','s:name_lava'),
+  (1,19,'free','s:outfit_explorer'),
+  (1,19,'premium','coins:250'),
+  (1,20,'premium','s:outfit_yeti'),
+  (1,21,'free','s:emote_jacks'),
+  (1,21,'premium','coins:250'),
+  (1,22,'premium','s:emote_floss'),
+  (1,23,'free','coins:250'),
+  (1,23,'premium','c:aurora'),
+  (1,24,'premium','coins:250'),
+  (1,25,'free','c:autumn'),
+  (1,25,'premium','s:skin_tophat'),
+  (1,26,'premium','coins:300'),
+  (1,27,'free','s:skin_cowboy'),
+  (1,27,'premium','s:outfit_lava'),
+  (1,28,'premium','coins:300'),
+  (1,29,'free','coins:300'),
+  (1,29,'premium','s:emote_backflip'),
+  (1,30,'premium','c:dragon'),
+  (1,31,'free','s:name_toxic'),
+  (1,31,'premium','coins:300'),
+  (1,32,'premium','coins:350'),
+  (1,33,'free','coins:300'),
+  (1,33,'premium','c:void'),
+  (1,34,'premium','coins:350'),
+  (1,35,'free','c:jungle'),
+  (1,35,'premium','s:skin_flame'),
+  (1,36,'premium','coins:400'),
+  (1,37,'free','coins:400'),
+  (1,37,'premium','s:emote_victory'),
+  (1,38,'premium','coins:450'),
+  (1,39,'premium','coins:500'),
+  (1,40,'free','s:emote_robot'),
+  (1,40,'premium','s:outfit_frostking');
+grant select on public.fps_bp_rewards to anon, authenticated;
+revoke insert, update, delete on public.fps_bp_rewards from anon, authenticated;
+drop policy if exists "bp rewards readable" on public.fps_bp_rewards;
+create policy "bp rewards readable" on public.fps_bp_rewards for select using (true);
+
 -- new players start with 250 coins
 alter table public.fps_profiles alter column credits set default 250;
 
@@ -78,6 +156,16 @@ insert into public.fps_items (id, kind, price) values
   ('c:gold','camo',900),
   ('c:diamond','camo',1400),
   ('c:galaxy','camo',1800),
+  ('c:snowcamo','camo',-1),
+  ('c:sandstorm','camo',-1),
+  ('c:autumn','camo',-1),
+  ('c:jungle','camo',-1),
+  ('c:toxic','camo',-1),
+  ('c:ice','camo',-1),
+  ('c:lava','camo',-1),
+  ('c:aurora','camo',-1),
+  ('c:dragon','camo',-1),
+  ('c:void','camo',-1),
   ('s:skin_default','skin',0),
   ('s:skin_cap','skin',150),
   ('s:skin_ninja','skin',300),
@@ -112,7 +200,33 @@ insert into public.fps_items (id, kind, price) values
   ('s:emote_laugh','emote',200),
   ('s:emote_dance','emote',250),
   ('s:emote_flex','emote',300),
-  ('s:emote_spin','emote',300)
+  ('s:emote_spin','emote',300),
+  ('s:skin_beanie','skin',-1),
+  ('s:skin_cowboy','skin',-1),
+  ('s:skin_antlers','skin',-1),
+  ('s:skin_tophat','skin',-1),
+  ('s:skin_headphones','skin',-1),
+  ('s:skin_flame','skin',-1),
+  ('s:name_frost','name',-1),
+  ('s:name_lava','name',-1),
+  ('s:name_toxic','name',-1),
+  ('s:outfit_explorer','outfit',-1),
+  ('s:outfit_ranger','outfit',-1),
+  ('s:outfit_lumber','outfit',-1),
+  ('s:outfit_sand','outfit',-1),
+  ('s:outfit_yeti','outfit',-1),
+  ('s:outfit_lava','outfit',-1),
+  ('s:outfit_frostking','outfit',-1),
+  ('s:emote_salute','emote',-1),
+  ('s:emote_shiver','emote',-1),
+  ('s:emote_jacks','emote',-1),
+  ('s:emote_robot','emote',-1),
+  ('s:emote_chicken','emote',-1),
+  ('s:emote_pushups','emote',-1),
+  ('s:emote_guitar','emote',-1),
+  ('s:emote_floss','emote',-1),
+  ('s:emote_backflip','emote',-1),
+  ('s:emote_victory','emote',-1)
 on conflict (id) do update set kind = excluded.kind, price = excluded.price;
 
 create table if not exists public.fps_matches (
@@ -200,6 +314,7 @@ begin
   select * into pr from public.profiles where id = auth.uid();
   if pr.id is null then raise exception 'profile missing — run setup.sql from BedWars first'; end if;
   insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
+  perform public.fps_bp_check(auth.uid());
   select * into f from public.fps_profiles where id = auth.uid();
   return to_jsonb(f) || jsonb_build_object('username', pr.username, 'is_admin', pr.is_admin, 'banned', pr.banned, 'created_at', pr.created_at);
 end $$;
@@ -252,7 +367,8 @@ begin
   end if;
   cr_gain := round(xp_gain * 0.8) + case when won and mode in ('br','br2') then 100 when won then 25 else 0 end;
   old_level := me.level; new_level := public.fps_level_for_xp(me.xp + xp_gain);
-  update public.fps_profiles set xp = xp + xp_gain, level = new_level, credits = credits + cr_gain,
+  perform public.fps_bp_check(me.id);
+  update public.fps_profiles set xp = xp + xp_gain, bp_xp = bp_xp + xp_gain, level = new_level, credits = credits + cr_gain,
     kills = kills + k, deaths = deaths + d, headshots = headshots + hs, damage = damage + dmg,
     wins = wins + case when won then 1 else 0 end, matches = matches + case when secs >= 40 then 1 else 0 end,
     play_seconds = play_seconds + secs, last_submit = now()
@@ -294,7 +410,8 @@ begin
   if mp.user_id is null or mp.progress < a.goal then raise exception 'not finished'; end if;
   if mp.claimed then raise exception 'already claimed'; end if;
   update public.fps_mission_progress set claimed = true where user_id = auth.uid() and period_key = a.period_key and mission = a.id;
-  update public.fps_profiles set xp = xp + a.reward_xp, credits = credits + a.reward_credits, level = public.fps_level_for_xp(xp + a.reward_xp) where id = auth.uid();
+  perform public.fps_bp_check(auth.uid());
+  update public.fps_profiles set xp = xp + a.reward_xp, bp_xp = bp_xp + a.reward_xp, credits = credits + a.reward_credits, level = public.fps_level_for_xp(xp + a.reward_xp) where id = auth.uid();
   return jsonb_build_object('reward_xp', a.reward_xp, 'reward_credits', a.reward_credits);
 end $$;
 
@@ -305,6 +422,7 @@ declare it public.fps_items; me public.fps_profiles;
 begin
   select * into it from public.fps_items where id = item;
   if it.id is null then raise exception 'unknown item'; end if;
+  if it.price < 0 then raise exception 'battle pass reward'; end if;
   insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
   select * into me from public.fps_profiles where id = auth.uid() for update;
   if me.id is null then raise exception 'not signed in'; end if;
@@ -367,6 +485,51 @@ begin
   return me.equipped;
 end $$;
 
+-- ---------------------------------------------------------------- ⭐ battle pass
+-- a new season (bp_season changed in the SQL) starts everyone from tier 1 again
+create or replace function public.fps_bp_check(uid uuid) returns void
+language sql security definer set search_path = public as $$
+  update public.fps_profiles set bp_season = 1, bp_xp = 0, bp_premium = false, bp_claimed = '{}'
+  where id = uid and bp_season <> 1
+$$;
+
+-- buy the premium track with coins
+create or replace function public.fps_bp_buy() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me public.fps_profiles;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
+  perform public.fps_bp_check(auth.uid());
+  select * into me from public.fps_profiles where id = auth.uid() for update;
+  if me.bp_premium then raise exception 'you already have the battle pass'; end if;
+  if me.credits < 950 then raise exception 'not enough coins'; end if;
+  update public.fps_profiles set credits = credits - 950, bp_premium = true where id = me.id returning * into me;
+  return jsonb_build_object('credits', me.credits, 'bp_premium', true);
+end $$;
+
+-- claim every reward you've reached (free, plus premium if you have the pass)
+create or replace function public.fps_bp_claim_all() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me public.fps_profiles; r record; got jsonb := '[]'; tier_now int; k text; coins int := 0;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
+  perform public.fps_bp_check(auth.uid());
+  select * into me from public.fps_profiles where id = auth.uid() for update;
+  tier_now := least(40, me.bp_xp / 500 + 1);
+  for r in select * from public.fps_bp_rewards where season = 1 and tier <= tier_now and (track = 'free' or me.bp_premium) order by tier, track loop
+    k := r.track || ':' || r.tier;
+    continue when k = any(me.bp_claimed);
+    me.bp_claimed := array_append(me.bp_claimed, k);
+    if r.reward like 'coins:%' then coins := coins + substr(r.reward, 7)::int;
+    elsif not (r.reward = any(me.owned)) then me.owned := array_append(me.owned, r.reward); end if;
+    got := got || jsonb_build_array(jsonb_build_object('tier', r.tier, 'track', r.track, 'reward', r.reward));
+  end loop;
+  update public.fps_profiles set bp_claimed = me.bp_claimed, owned = me.owned, credits = least(2000000000, credits::bigint + coins)::int where id = me.id;
+  return jsonb_build_object('rewards', got, 'coins', coins);
+end $$;
+
 -- ---------------------------------------------------------------- leaderboards
 create or replace function public.fps_leaderboard(stat text default 'xp', weekly boolean default false, lim int default 10)
 returns table (username text, level int, value bigint)
@@ -410,13 +573,17 @@ begin
     weapon_levels = case when coalesce((changes->>'max_weapons')::boolean, false) then (select jsonb_object_agg(substr(id, 3), 5) from public.fps_items where kind = 'weapon')
                          when changes ? 'weapon' then jsonb_set(weapon_levels, array[changes->>'weapon'], to_jsonb(least(5, greatest(1, coalesce((changes->>'weapon_level')::int, 1))))) else weapon_levels end
   where id = target returning * into f;
+  perform public.fps_bp_check(target);
+  if coalesce((changes->>'bp_max')::boolean, false) then
+    update public.fps_profiles set bp_xp = greatest(bp_xp, 40 * 500), bp_premium = true where id = target;
+  end if;
   update public.fps_profiles set level = public.fps_level_for_xp(xp) where id = target returning * into f;
   return to_jsonb(f);
 end $$;
 
 revoke execute on function public.fps_me(), public.fps_submit_match(jsonb), public.fps_claim_mission(text), public.fps_buy(text),
   public.fps_upgrade_weapon(text), public.fps_save_loadout(jsonb, jsonb), public.fps_equip(text),
-  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb) from anon, public;
+  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all(), public.fps_bp_check(uuid) from anon, public;
 grant execute on function public.fps_me(), public.fps_submit_match(jsonb), public.fps_claim_mission(text), public.fps_buy(text),
   public.fps_upgrade_weapon(text), public.fps_save_loadout(jsonb, jsonb), public.fps_equip(text),
-  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb) to authenticated;
+  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all() to authenticated;

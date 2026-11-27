@@ -56,6 +56,20 @@ export class Entity {
     return this.gear[id] || { att: {}, camo: 'none', lvl: 1 };
   }
   stats_(id) { const g = this.gearOf(id); return weaponStats(id, g.att, g.lvl); }
+  // Ctrl dash (players and bots use the same move)
+  dash(dx, dz) {
+    const now = performance.now(); if (now < (this.dashReady || 0) || !this.alive || this.dropping) return false;
+    const L = Math.hypot(dx, dz) || 1; this.dashDir = [dx / L, dz / L]; this.dashT = PHYS.dashTime; this.dashReady = now + PHYS.dashCooldown * 1000;
+    if (this.onGround) this.vel.y = Math.max(this.vel.y, 4); // tiny hop so it glides over bumps
+    return true;
+  }
+  updateDash(dt) {
+    if (!(this.dashT > 0)) return false;
+    this.dashT -= dt; const s = PHYS.dashSpeed * (this.boostUntil > performance.now() ? 1.2 : 1);
+    this.vel.x = this.dashDir[0] * s; this.vel.z = this.dashDir[1] * s;
+    if (this.dashT <= 0) { this.vel.x *= .35; this.vel.z *= .35; }
+    return true;
+  }
   wstate(id) {
     if (!this.ws[id]) { const s = this.stats_(id); this.ws[id] = { mag: s?.mag || 0, reloadEnd: 0, lastShot: 0, burst: 0, spin: 0, nextBurst: 0 }; }
     return this.ws[id];

@@ -51,8 +51,24 @@ const hitAt = (p, hw, h) => overlaps(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + h,
 export function fits(x, y, z, h = PHYS.height) { return !overlaps(x - PHYS.halfW, y, z - PHYS.halfW, x + PHYS.halfW, y + h, z + PHYS.halfW); }
 
 // Move an entity {pos, vel, kb, onGround, height} with sliding collision and stair step-up.
+// If something got built (or spawned) on top of a body, pop it out: first try standing on top, then the nearest free spot sideways.
+function unstick(e, hw, h) {
+  const p = e.pos, y0 = p.y, x0 = p.x, z0 = p.z;
+  for (let up = .25; up <= 3.6; up += .25) { p.y = y0 + up; if (!hitAt(p, hw, h)) { e.vel.y = Math.max(0, e.vel.y); return true; } }
+  p.y = y0;
+  for (let r = .4; r <= 6; r += .4) for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2; p.x = x0 + Math.cos(a) * r; p.z = z0 + Math.sin(a) * r;
+    if (!hitAt(p, hw, h)) return true;
+    p.y = y0 + 1; if (!hitAt(p, hw, h)) return true; p.y = y0;
+  }
+  p.x = x0; p.z = z0; return false;
+}
 export function moveBody(e, dt, gravity = true) {
   const hw = PHYS.halfW, h = (e.height || PHYS.height) - .05, p = e.pos;
+  if (hitAt(p, hw, h) && !unstick(e, hw, h)) { // truly wedged: let it move freely this frame so it can walk out
+    if (gravity) e.vel.y = Math.max(-110, e.vel.y - PHYS.gravity * dt);
+    p.x += (e.vel.x + (e.kb?.x || 0)) * dt; p.z += (e.vel.z + (e.kb?.z || 0)) * dt; p.y += Math.max(0, e.vel.y) * dt; e.onGround = true; return;
+  }
   if (gravity) e.vel.y = Math.max(-110, e.vel.y - PHYS.gravity * dt);
   const vx = e.vel.x + (e.kb?.x || 0), vz = e.vel.z + (e.kb?.z || 0);
   let dx = vx * dt, dy = e.vel.y * dt, dz = vz * dt;

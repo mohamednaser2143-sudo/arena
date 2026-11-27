@@ -17,11 +17,11 @@ const rarityOf = (b, k) => lvlToRarity(b.sgear?.[k]?.lvl || 1);
 const slotWith = (b, w) => ITEMS.find(k => b.loadout[k] === w && (b.cnt[k] || 0) > 0);
 // best gun for the distance to whoever we're fighting
 function bestSlot(b, dist = 30) {
-  if (!b.hotbar) return b.loadout.primary ? 'primary' : b.loadout.secondary ? 'secondary' : 'melee';
-  let best = 'h1', bs = -1;
-  for (const k of gunSlots(b)) {
+  const slots = b.hotbar ? gunSlots(b) : ['primary', 'secondary'].filter(k => b.loadout[k]);
+  let best = b.hotbar ? 'h1' : (slots[0] || 'melee'), bs = -1;
+  for (const k of slots) {
     const W = WEAPONS[b.loadout[k]], ws = b.ws[b.loadout[k]];
-    let sc = rarityOf(b, k) * 2 + 3;
+    let sc = (b.hotbar ? rarityOf(b, k) * 2 : k === 'primary' ? 1 : 0) + 3;
     if (W.pellets) sc += dist < 14 ? 5 : dist > 30 ? -4 : 0;
     else if (W.model === 'sniper' || W.model === 'dmr') sc += dist > 45 ? 5 : dist < 15 ? -4 : 1;
     else if (W.model === 'smg' || W.model === 'uzi') sc += dist < 22 ? 3 : 0;
@@ -116,7 +116,8 @@ function pickGoal(b) {
 function visibleEnemy(b) {
   const D = BOT_DIFF[b.ai.diff], eye = b.eye(), look = b.lookDir(), m = G.match;
   // the island is big and open: spot people closer in Battle Royale (and even closer right after the drop)
-  const maxD = m.br ? 70 + 60 * Math.min(1, Math.max(0, ((performance.now() - m.br.t0) / 1000 - 40) / 80)) : 260;
+  const scoped = /sniper|dmr/.test(WEAPONS[b.weaponId()]?.model || '') || (b.hotbar && HOTBAR.some(k => ['sniper', 'dmr'].includes(b.loadout[k])));
+  const maxD = (m.br ? 80 + 90 * Math.min(1, Math.max(0, ((performance.now() - m.br.t0) / 1000 - 40) / 80)) : 260) * D.sight * (scoped ? 1.6 : 1);
   let best = null, bd = 1e9;
   for (const e of G.entities.values()) {
     if (e === b || !e.alive || (b.team !== 'ffa' && e.team === b.team) || performance.now() < e.invulnUntil) continue;
@@ -146,44 +147,69 @@ export function updateBot(b, dt) {
   if (now >= ai.nextThink) {
     ai.nextThink = now + 120 + Math.random() * 80;
     if (m.br) brTick(b);
+    else if (m.build && ai.target && now - (b.lastHurt || 0) < 500 && ai.diff !== 'easy') botPanicBuild(b, ai.target);
     let seen = visibleEnemy(b);
+    // being shot? turn on the shooter (even a sniper far away) if we can see them
+    if (b.lastHit && now - b.lastHit.at < 1800 && b.lastHit.id !== ai.target?.id) {
+      const atk = G.entities.get(b.lastHit.id);
+      if (atk && atk.alive && atk.team !== 'storm' && (b.team === 'ffa' || atk.team !== b.team)) { const c = atk.pos.clone(); c.y += 3; if (lineOfSight(b.eye(), c)) seen = atk; else if (!ai.target) { ai.lastSeen = atk.pos.clone(); ai.alert = now; } }
+    }
     if (seen && m.br && bestSlot(b) === 'melee') { const d = seen.pos.distanceTo(b.pos), fresh = now - (ai.landedAt || 0) < 20000; if (d > (fresh && b.hp >= 100 ? 6 : 22)) seen = null; } // knife only: loot first
     if (seen) {
-      if (seen !== ai.target) { ai.target = seen; ai.react = now + D.react * (.7 + Math.random() * .6); ai.aimErr.set((Math.random() - .5) * D.aim * 3, (Math.random() - .5) * D.aim * 2); }
+      if (seen !== ai.target) { ai.target = seen; ai.react = now + D.react * (.7 + Math.random() * .6); const a = Math.random() * Math.PI * 2, r = D.aim * (.6 + Math.random() * .8); ai.aimErr.set(Math.cos(a) * r, Math.sin(a) * r * .7); }
       ai.seenAt = now; ai.lastSeen = seen.pos.clone();
     } else if (ai.target && now - ai.seenAt > 1500) ai.target = null;
+    if (!ai.target && ai.alert && now - ai.alert < 400 && ai.lastSeen) { ai.path = findPath(m.map.nav, b.pos, ai.lastSeen).slice(0, 6); ai.pathT = now + 3000; if (Math.random() < D.dodge) b.dash(Math.random() - .5, Math.random() - .5); if (m.build && b.mats) { const fake = { pos: ai.lastSeen }; botPanicBuild(b, fake); } }
   }
   if (!b.loadout[b.slot] && !b.forced) b.slot = bestSlot(b);
   let W = WEAPONS[b.weaponId()];
   // switch to secondary when the primary is empty mid-fight (like a player would)
   const ws = b.wstate(b.weaponId());
-  if (!b.hotbar && !b.forced && ai.target && ws.mag === 0 && b.slot === 'primary' && b.loadout.secondary && Math.random() < .5) { b.slot = 'secondary'; W = WEAPONS[b.weaponId()]; }
+  if (!b.hotbar && !b.forced && ai.target && ws.mag === 0 && b.slot === 'primary' && b.loadout.secondary && Math.random() < .5) { b.slot = 'secondary'; W = WEAPONS[b.weaponId()]; ai.swapT = now + 2500; }
+  if (!b.hotbar && m.mode !== 'gungame' && ai.target && !b.forced && now > (ai.swapT || 0)) { ai.swapT = now + 900; const k = bestSlot(b, ai.target.pos.distanceTo(b.pos)); if (k !== b.slot && b.loadout[k]) { b.slot = k; W = WEAPONS[b.weaponId()]; } }
   if (b.hotbar && ai.target && !b.forced && now > (ai.swapT || 0)) { ai.swapT = now + 700; const k = bestSlot(b, ai.target.pos.distanceTo(b.pos)); if (k !== b.slot) { b.slot = k; W = WEAPONS[b.weaponId()]; } }
   if (!b.loadout[b.slot] && !b.forced) { b.slot = bestSlot(b); W = WEAPONS[b.weaponId()]; }
   if (!ai.target && b.slot !== bestSlot(b) && !b.forced && WEAPONS[b.weaponId()]?.utility !== true) { b.slot = bestSlot(b); W = WEAPONS[b.weaponId()]; }
   const t = ai.target;
   let mx = 0, mz = 0;
   if (t && t.alive) {
-    const eye = b.eye(), aimAt = t.pos.clone(); aimAt.y += Math.random() < D.hs ? 4.6 : 2.8;
+    const eye = b.eye(), dist = t.pos.distanceTo(b.pos), pr = prefRange(W), sniping = /sniper|dmr/.test(W.model || '') && dist > 35;
+    // aim point: chest or head, a little ahead of where they're moving (bots follow you with a short lag)
+    if (!ai.aimH || now > (ai.aimHT || 0)) { ai.aimH = Math.random() < D.hs * (sniping ? 1.4 : 1) ? 4.55 : 2.9; ai.aimHT = now + 600 + Math.random() * 900; }
+    const aimAt = t.pos.clone(); aimAt.y += ai.aimH;
+    aimAt.x += t.vel.x / D.track * .8; aimAt.z += t.vel.z / D.track * .8;
+    // aim error is in world units at the target, so far shots aren't hopeless; it shrinks while tracking (faster when standing still to snipe)
+    ai.aimErr.multiplyScalar(Math.exp(-dt * D.track * (sniping ? .5 : .32)));
+    const side0 = new THREE.Vector3(-(aimAt.z - eye.z), 0, aimAt.x - eye.x).normalize();
+    aimAt.addScaledVector(side0, ai.aimErr.x); aimAt.y += ai.aimErr.y;
+    // long shots never get perfectly steady: a small wobble that depends on difficulty (easy misses more snipes)
+    if (sniping) { const wob = D.aim * .62 * Math.min(1.6, dist / 90); aimAt.addScaledVector(side0, (Math.random() - .5) * 2 * wob); aimAt.y += (Math.random() - .5) * 2 * wob; }
     const want = aimAt.clone().sub(eye).normalize();
-    const wantYaw = Math.atan2(-want.x, -want.z), wantPitch = Math.asin(Math.max(-1, Math.min(1, want.y)));
-    // aim error shrinks while tracking
-    ai.aimErr.multiplyScalar(Math.exp(-dt * D.track * .35));
-    const ty = wantYaw + ai.aimErr.x * Math.PI / 180, tp = wantPitch + ai.aimErr.y * Math.PI / 180;
+    const ty = Math.atan2(-want.x, -want.z), tp = Math.asin(Math.max(-1, Math.min(1, want.y)));
     let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     b.yaw += dy * Math.min(1, dt * D.track); b.pitch += (tp - b.pitch) * Math.min(1, dt * D.track);
     const off = Math.abs(dy) + Math.abs(tp - b.pitch);
-    const dist = t.pos.distanceTo(b.pos), pr = prefRange(W);
-    b.ads = !W.melee && dist > 20 && !W.pellets;
-    if (now >= ai.react && off < .09 + (W.pellets ? .12 : 0) && dist < (W.melee ? W.reach + 1 : 260)) {
-      if (W.melee) tryMelee(b, b.lookDir()); else { b.firing = true; tryFire(b, b.lookDir(), now, true); }
+    // fire when the crosshair is on them: the target's angular size (looser for shotguns / sprays up close)
+    const tol = Math.atan2(1.1, dist) + (W.pellets ? .1 : W.auto && dist < 25 ? .05 : 0);
+    b.ads = !W.melee && !W.utility && dist > 18 && !W.pellets;
+    const settled = !sniping || Math.hypot(ai.aimErr.x, ai.aimErr.y) < .9;
+    if (now >= ai.react && off < tol && settled && dist < (W.melee ? W.reach + 1 : 400)) {
+      if (W.melee) tryMelee(b, b.lookDir()); else { b.firing = true; if (tryFire(b, b.lookDir(), now, true) && sniping) ai.react = now + D.react * 1.6, ai.aimErr.set((Math.random() - .5) * D.aim * 1.4, (Math.random() - .5) * D.aim); }
     } else b.firing = false;
-    // movement: keep preferred range and strafe
+    // movement: keep preferred range and strafe (snipers mostly hold still to aim)
     const to = t.pos.clone().sub(b.pos); to.y = 0; const l = to.length() || 1; to.divideScalar(l);
     const side = new THREE.Vector3(-to.z, 0, to.x);
-    ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < .5 ? 1 : -1; ai.strafeT = .5 + Math.random() * 1.2; if (Math.random() < .15 * D.strafe && b.onGround) b.vel.y = PHYS.jump; }
-    const fwd = l > pr + 6 ? 1 : l < pr - 6 ? -.6 : 0;
-    mx = to.x * fwd + side.x * ai.strafe * D.strafe; mz = to.z * fwd + side.z * ai.strafe * D.strafe;
+    ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < .5 ? 1 : -1; ai.strafeT = .45 + Math.random() * 1.1; if (Math.random() < .22 * D.strafe && b.onGround) b.vel.y = PHYS.jump; }
+    const fwd = l > pr + 6 ? 1 : l < pr - 6 ? -.6 : 0, st = sniping ? .25 : D.strafe;
+    mx = to.x * fwd + side.x * ai.strafe * st; mz = to.z * fwd + side.z * ai.strafe * st;
+    // dodge: just got shot (or someone's aiming right at us) → dash sideways / jump
+    const aimedAt = t.lookDir ? (() => { const v = b.pos.clone().sub(t.pos).normalize(); return t.lookDir().dot(v) > .995; })() : false;
+    if ((now - (b.lastHurt || 0) < 300 || (aimedAt && t.firing)) && now > (ai.dodgeT || 0)) {
+      ai.dodgeT = now + 700;
+      if (Math.random() < D.dodge) { const s2 = Math.random() < .5 ? 1 : -1; b.dash(side.x * s2 + to.x * (l > pr ? .4 : -.2), side.z * s2 + to.z * (l > pr ? .4 : -.2)); if (Math.random() < .4 && b.onGround) b.vel.y = PHYS.jump; }
+    }
+    // close the gap fast with a dash when we want to be closer (shotgun / smg / melee)
+    if (l > pr + 14 && now > (ai.gapT || 0) && Math.random() < D.dodge * .5) { ai.gapT = now + 2500; b.dash(to.x, to.z); }
     // grenades from harder bots
     const nade = b.hotbar ? slotWith(b, 'grenade') : (b.util > 0 && b.loadout.utility === 'grenade' ? 'utility' : null);
     if (ai.diff !== 'easy' && nade && now > ai.nadeT && dist > 18 && dist < 45) { ai.nadeT = now + 9000 + Math.random() * 8000; if (Math.random() < .5) { const d = b.lookDir(); d.y += .15; throwUtility(b, d.normalize(), b.hotbar ? nade : null); b.shotQueue.push(['grenade']); } }
@@ -219,8 +245,7 @@ export function updateBot(b, dt) {
       ai.strafe = -ai.strafe; ai.strafeT = 0;
     }
   }
-  const a = 1 - Math.exp(-(b.onGround ? 14 : 4) * dt);
-  b.vel.x += (mx * spB - b.vel.x) * a; b.vel.z += (mz * spB - b.vel.z) * a;
+  if (!b.updateDash(dt)) { const a = 1 - Math.exp(-(b.onGround ? 14 : 4) * dt); b.vel.x += (mx * spB - b.vel.x) * a; b.vel.z += (mz * spB - b.vel.z) * a; }
   moveBody(b, dt);
   // unstick
   ai.stuck += dt;

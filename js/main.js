@@ -20,12 +20,14 @@ setMatchExit(() => enterLobby());
 net.onPresenceLeave(matchPresenceLeft);
 
 // ---------- buttons ----------
-const btn = { btnPlay: 'play', btnMulti: 'multi', btnLoadout: 'loadout', btnArmory: 'armory', btnLocker: 'locker', btnMissions: 'missions', btnProfile: 'profile', btnLeader: 'leader', btnFriends: 'friends', btnSettings: 'settings', btnAdmin: 'admin' };
+const btn = { btnPlay: 'play', btnMulti: 'multi', btnLoadout: 'loadout', btnArmory: 'armory', btnLocker: 'locker', btnPass: 'pass', btnMissions: 'missions', btnProfile: 'profile', btnLeader: 'leader', btnFriends: 'friends', btnSettings: 'settings', btnAdmin: 'admin' };
 for (const [id, panel] of Object.entries(btn)) $(id).onclick = () => openPanel(panel);
 $('panelClose').onclick = () => closePanel();
+$('setBtn').onclick = () => openPanel('settings'); // change sensitivity etc. without leaving the match
 $('menuPanel').addEventListener('pointerdown', (e) => { if (e.target.id === 'menuPanel') closePanel(); });
 $('endBack').onclick = () => leaveMatch();
 $('invBtn').onclick = () => G.onInvToggle?.();
+addEventListener('keydown', (e) => { if (e.code === 'KeyO' && G.mode === 'match' && !G.uiOpen) openPanel('settings'); });
 $('invClose').onclick = () => G.onInvToggle?.();
 $('endSpec').onclick = () => { hide('endScreen'); show('brSpec'); }; // Battle Royale: keep watching after you're out
 $('leaveBtn').onclick = () => {
@@ -66,7 +68,7 @@ function loop(t) {
     G.time += STEP; acc -= STEP; steps++;
   }
   if (steps >= 8) acc = 0;
-  const inMatch = G.mode === 'match'; if (loop.im !== inMatch) { loop.im = inMatch; $('leaveBtn').style.display = inMatch ? 'block' : 'none'; }
+  const inMatch = G.mode === 'match'; if (loop.im !== inMatch) { loop.im = inMatch; $('leaveBtn').style.display = $('setBtn').style.display = inMatch ? 'block' : 'none'; }
   updateCamera(dt);
   updateEnvironment(dt);
   updateParticles(dt);

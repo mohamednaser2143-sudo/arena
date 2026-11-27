@@ -115,7 +115,7 @@ export function updateEnvironment(dt) {
 
 // ---------- MATERIAL / MESH HELPERS ----------
 export function mat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.82, metalness: opts.metal ?? 0, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 1, map: opts.map || null, transparent: !!opts.transparent, opacity: opts.opacity ?? 1 });
+  return new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.82, metalness: opts.metal ?? 0, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 1, map: opts.map || null, emissiveMap: opts.emissiveMap || null, transparent: !!opts.transparent, opacity: opts.opacity ?? 1 });
 }
 export function box(w, h, d, material) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);

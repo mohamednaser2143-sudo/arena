@@ -14,7 +14,7 @@
 
 <div id="loading"><div class="spin"></div><b>Loading Baseplate Arena…</b><p id="loadTip"></p><small>If this never goes away, your network may be blocking cdn.jsdelivr.net</small></div>
 <script>
-(function(){var t=['Headshots do way more damage — aim for the head!','Right click to aim down sights. Snipers get a real scope.','Sprint + C to slide into a fight.','In Gun Game, a knife kill sets your victim back a weapon!','Harder bots give more XP — Insane gives double.','Upgrade your guns in the Armory: more damage, less recoil.','Scopes and attachments work on every gun once you buy them.','Press X in the lobby to emote.','Shoot the dummies in the lobby range to test your loadout.','Flashbangs blind anyone looking at them — look away!','Press P to switch between first and third person.','In Battle Royale, glide toward a town — towns have the best loot.','Hold F on a golden chest to open it — chests have the best loot.','Press Q to build walls, floors, ramps and roofs. Farm materials with your pickaxe.'],i=Math.floor(Math.random()*t.length),e=document.getElementById('loadTip');function s(){e.textContent='💡 '+t[i++%t.length]}s();var h=setInterval(function(){if(!document.getElementById('loading')||document.getElementById('loading').style.display==='none')return clearInterval(h);s()},2600)})();
+(function(){var t=['Headshots do way more damage — aim for the head!','Right click to aim down sights. Snipers get a real scope.','Press Ctrl to dash — dodge shots and close the gap fast.','In Gun Game, a knife kill sets your victim back a weapon!','Harder bots give more XP — Insane gives double.','Upgrade your guns in the Armory: more damage, less recoil.','Scopes and attachments work on every gun once you buy them.','Press X in the lobby to emote.','Shoot the dummies in the lobby range to test your loadout.','Flashbangs blind anyone looking at them — look away!','Press P to switch between first and third person.','In Battle Royale, glide toward a town — towns have the best loot.','Hold F on a golden chest to open it — chests have the best loot.','Press Q to build walls, floors, ramps and roofs. Farm materials with your pickaxe.'],i=Math.floor(Math.random()*t.length),e=document.getElementById('loadTip');function s(){e.textContent='💡 '+t[i++%t.length]}s();var h=setInterval(function(){if(!document.getElementById('loading')||document.getElementById('loading').style.display==='none')return clearInterval(h);s()},2600)})();
 </script>
 
 <!-- start screen: log in / sign up / guest -->
@@ -29,6 +29,7 @@
 
 <!-- overlays shared by lobby + match -->
 <div id="scope"><div class="scopeRing"></div><div class="scopeH"></div><div class="scopeV"></div></div>
+<div id="reticle"><i class="r1"></i><i class="r2"></i><i class="r3"></i></div>
 <div id="xhair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
 <div id="hitmark"><i></i><i></i><i></i><i></i></div>
 <div id="dmgInds"></div>
@@ -47,12 +48,13 @@
 <div id="hud">
   <div id="topBar"></div>
   <div id="modeTag"></div>
-  <div class="hpBox"><div class="hpRow"><span class="hpIco">✚</span><b id="hpNum">100</b><div class="hpBar"><div id="hpFill"></div></div></div><div class="hpRow" id="arRow" style="display:none"><span class="arIco">🛡️</span><b id="arNum">0</b><div class="hpBar ar"><div id="arFill"></div></div></div></div>
+  <div class="hpBox"><div class="hpRow"><span class="hpIco">✚</span><b id="hpNum">100</b><div class="hpBar"><div id="hpFill"></div></div></div><div class="hpRow dashRow"><span class="arIco">💨</span><small id="dashTxt">DASH</small><div class="hpBar dash"><div id="dashFill"></div></div></div><div class="hpRow" id="arRow" style="display:none"><span class="arIco">🛡️</span><b id="arNum">0</b><div class="hpBar ar"><div id="arFill"></div></div></div></div>
   <div class="ammoBox"><div id="wName"></div><div id="ammo"></div></div>
   <div id="slots"></div>
   <button id="leaveBtn" title="Leave match">⏏ Leave</button>
+  <button id="setBtn" title="Settings">⚙️ <span>Settings</span></button>
   <div id="scoreboard"></div>
-  <div id="brHud"><canvas id="brMap" width="200" height="200"></canvas></div>
+  <div id="brHud"><canvas id="brMap" width="220" height="220"></canvas><small class="mapHint"><span>N: full map</span></small></div>
   <div id="brPrompt"></div>
   <div id="matsBox"></div>
   <button id="invBtn" title="Inventory (I)">🎒 <span>Inventory</span> <kbd>I</kbd></button>
@@ -60,6 +62,7 @@
   <div id="brSpec"></div>
 </div>
 <div id="stormFx"></div>
+<div id="bigMap"><canvas id="bigMapCv" width="720" height="720"></canvas><small><span>N to close</span></small></div>
 <div id="invPanel" class="modal"><div class="panel invP"><div class="pHead"><h2>🎒 <span>Inventory</span></h2><button class="x" id="invClose">✕</button></div><div id="invBody"></div></div></div>
 
 <!-- LOBBY HUD -->
@@ -75,6 +78,7 @@
     <button class="sideBtn" id="btnLoadout">🎒<span>Loadout</span></button>
     <button class="sideBtn" id="btnArmory">🔧<span>Armory</span></button>
     <button class="sideBtn" id="btnLocker">🎩<span>Locker</span></button>
+    <button class="sideBtn pass" id="btnPass">⭐<span>Battle Pass</span></button>
     <button class="sideBtn" id="btnMissions">📜<span>Missions</span></button>
     <button class="sideBtn" id="btnProfile">👤<span>Profile</span></button>
     <button class="sideBtn" id="btnLeader">🏆<span>Leaders</span></button>
