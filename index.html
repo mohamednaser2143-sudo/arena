@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baseplate Arena — FPS</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+
+<div id="loading"><div class="spin"></div><b>Loading Baseplate Arena…</b><p id="loadTip"></p><small>If this never goes away, your network may be blocking cdn.jsdelivr.net</small></div>
+<script>
+(function(){var t=['Headshots do way more damage — aim for the head!','Right click to aim down sights. Snipers get a real scope.','Sprint + C to slide into a fight.','In Gun Game, a knife kill sets your victim back a weapon!','Harder bots give more XP — Insane gives double.','Upgrade your guns in the Armory: more damage, less recoil.','Scopes and attachments work on every gun once you buy them.','Press X in the lobby to emote.','Shoot the dummies in the lobby range to test your loadout.','Flashbangs blind anyone looking at them — look away!','Press P to switch between first and third person.'],i=Math.floor(Math.random()*t.length),e=document.getElementById('loadTip');function s(){e.textContent='💡 '+t[i++%t.length]}s();var h=setInterval(function(){if(!document.getElementById('loading')||document.getElementById('loading').style.display==='none')return clearInterval(h);s()},2600)})();
+</script>
+
+<!-- start screen: log in / sign up / guest -->
+<div id="nameModal" class="modal">
+  <div class="panel narrow">
+    <div class="logo">BASEPLATE <span>ARENA</span></div>
+    <p class="muted">Fast FPS in your browser. Log in to save your levels, coins, guns and upgrades.</p>
+    <div id="authBody"></div>
+  </div>
+</div>
+<div id="bannedModal" class="modal"><div class="panel narrow"><h2>🚫 Account banned</h2><p class="muted">This account has been banned by an admin.</p><button class="btn" onclick="localStorage.removeItem('fob-auth');location.reload()">Use another account</button></div></div>
+
+<!-- overlays shared by lobby + match -->
+<div id="scope"><div class="scopeRing"></div><div class="scopeH"></div><div class="scopeV"></div></div>
+<div id="xhair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+<div id="hitmark"><i></i><i></i><i></i><i></i></div>
+<div id="dmgInds"></div>
+<div id="hurtFx"></div>
+<div id="flashFx"></div>
+<div id="clickToPlay">🖱️ Click to play</div>
+<div id="toasts"></div>
+<div id="bigmsg"></div>
+<div id="banner"></div>
+<div id="killBanner"></div>
+<div id="killfeed"></div>
+<div id="chat"><div id="chatLog"></div><input id="chatInput" maxlength="120" placeholder="Say something… (Enter to send, Esc to cancel)" autocomplete="off"></div>
+<div id="emoteWheel"></div>
+
+<!-- FPS HUD (lobby range + matches) -->
+<div id="hud">
+  <div id="topBar"></div>
+  <div id="modeTag"></div>
+  <div class="hpBox"><span class="hpIco">✚</span><b id="hpNum">100</b><div class="hpBar"><div id="hpFill"></div></div></div>
+  <div class="ammoBox"><div id="wName"></div><div id="ammo"></div></div>
+  <div id="slots"></div>
+  <button id="leaveBtn" title="Leave match">⏏ Leave</button>
+  <div id="scoreboard"></div>
+</div>
+
+<!-- LOBBY HUD -->
+<div id="hubHud">
+  <div class="hubTop">
+    <div class="hubCard">
+      <div class="logo sm">BASEPLATE <span>ARENA</span></div>
+      <div class="hubMeta"><b id="hubName"></b> • <span id="hubOnline">—</span> • <span id="hubNet" class="net">● …</span> • <span id="hubVer" class="muted"></span></div>
+      <div id="hubLevel" class="hubLevel"></div>
+    </div>
+  </div>
+  <div class="hubSide">
+    <button class="sideBtn" id="btnLoadout">🎒<span>Loadout</span></button>
+    <button class="sideBtn" id="btnArmory">🔧<span>Armory</span></button>
+    <button class="sideBtn" id="btnLocker">🎩<span>Locker</span></button>
+    <button class="sideBtn" id="btnMissions">📜<span>Missions</span></button>
+    <button class="sideBtn" id="btnProfile">👤<span>Profile</span></button>
+    <button class="sideBtn" id="btnLeader">🏆<span>Leaders</span></button>
+    <button class="sideBtn" id="btnFriends">🤝<span>Friends</span></button>
+    <button class="sideBtn" id="btnSettings">⚙️<span>Settings</span></button>
+    <button class="sideBtn admin" id="btnAdmin">🛠️<span>Admin</span></button>
+  </div>
+  <div class="hubButtons">
+    <button class="hubBtn solo" id="btnPlay">🤖 PLAY VS BOTS</button>
+    <button class="hubBtn multi" id="btnMulti">🌐 PLAY ONLINE</button>
+  </div>
+  <div class="hubTip">Click the screen to look around • Shoot the dummies to test guns • T chat • X emotes • P camera • Esc to free your mouse</div>
+</div>
+
+<div id="menuPanel" class="modal">
+  <div class="panel">
+    <div class="pHead"><h2 id="panelTitle"></h2><button class="x" id="panelClose">✕</button></div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<div id="deathScreen" class="modal dim">
+  <div class="center"><h1 id="deathTitle">ELIMINATED</h1><div id="killedBy"></div><p id="deathText"></p></div>
+</div>
+
+<div id="endScreen" class="modal">
+  <div class="panel">
+    <h1 id="endTitle">VICTORY!</h1>
+    <p id="endSub"></p>
+    <div id="endRewards"></div>
+    <div id="endStats"></div>
+    <button class="bigBtn" id="endBack">BACK TO LOBBY</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

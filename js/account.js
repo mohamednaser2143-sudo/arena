@@ -1,0 +1,183 @@
+// Accounts (shared with Fight On A Baseplate) + Arena progression: XP, credits, unlocks, loadouts.
+// Every rule (prices, XP) is checked by the database functions in supabase/arena.sql.
+import { sb, online } from './net.js';
+import { G } from './state.js';
+import { WEAPONS, ATTACH, CAMOS, COSMETICS, FREE_COSMETICS, DEFAULT_LOOK, DEFAULT_LOADOUT, levelNeed, UPGRADE_COST, MAX_WEAPON_LEVEL , PREVIEW } from './config.js';
+
+export const A = { user: null, profile: null, guest: true };
+const EMAIL_DOMAIN = 'players.example.com';   // same as BedWars so the same login works
+const toEmail = (u) => `${u.trim().toLowerCase()}@${EMAIL_DOMAIN}`;
+export const validName = (u) => /^[A-Za-z0-9_]{3,16}$/.test(u);
+
+function errText(e) {
+  const m = (e?.message || String(e || '')).toLowerCase();
+  if (m.includes('invalid login')) return 'Wrong username or password';
+  if (m.includes('already registered')) return 'That username is taken';
+  if (m.includes('at least 6')) return 'Password must be at least 6 characters';
+  if (m.includes('email not confirmed')) return 'Turn OFF "Confirm email" in Supabase';
+  if (m.includes('could not find the function') || m.includes('does not exist')) return 'Database not set up — run supabase/arena.sql';
+  if (m.includes('failed to fetch')) return 'Could not reach the server';
+  if (m.includes('not enough coins')) return 'Not enough coins';
+  return e?.message || 'Something went wrong';
+}
+async function rpc(name, args) {
+  if (PREVIEW) return localRpc(name, args || {});
+  if (!sb) throw new Error('offline');
+  const { data, error } = await sb.rpc(name, args);
+  if (error) throw new Error(errText(error));
+  return data;
+}
+
+export async function restoreSession() {
+  if (PREVIEW) { const p = pLoad(); if (!p) return false; A.user = { id: 'preview' }; A.guest = false; A.profile = p; G.name = p.username; return true; }
+  if (!online || !sb) return false;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (!data?.session) return false;
+    A.user = data.session.user; A.guest = false;
+    await refreshProfile(); return !!A.profile;
+  } catch { return false; }
+}
+export async function refreshProfile() {
+  if (!A.user) return null;
+  A.profile = await rpc('fps_me');
+  G.name = A.profile.username;
+  return A.profile;
+}
+export async function signUp(username, password) {
+  username = username.trim();
+  if (!validName(username)) throw new Error('Username: 3–16 letters, numbers or _');
+  if (password.length < 6) throw new Error('Password must be at least 6 characters');
+  if (!(await rpc('username_available', { name: username }))) throw new Error('That username is taken');
+  const { data, error } = await sb.auth.signUp({ email: toEmail(username), password, options: { data: { username } } });
+  if (error) throw new Error(errText(error));
+  if (!data.session) { const r = await sb.auth.signInWithPassword({ email: toEmail(username), password }); if (r.error) throw new Error(errText(r.error)); A.user = r.data.user; }
+  else A.user = data.user;
+  A.guest = false;
+  for (let i = 0; i < 6; i++) { try { await refreshProfile(); if (A.profile) break; } catch (e) { if (i === 5) throw e; await new Promise(r => setTimeout(r, 400)); } }
+}
+export async function signIn(username, password) {
+  if (!username.trim() || !password) throw new Error('Enter your username and password');
+  const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(username), password });
+  if (error) throw new Error(errText(error));
+  A.user = data.user; A.guest = false; await refreshProfile();
+}
+export async function signOut() { try { await sb?.auth.signOut(); } catch {} A.user = null; A.profile = null; A.guest = true; }
+export function playAsGuest(name) {
+  if (PREVIEW) { const p = pLoad() || newPreviewProfile(name); p.username = name; pSave(p); A.user = { id: 'preview' }; A.guest = false; A.profile = p; G.name = name; return; }
+  A.user = null; A.profile = null; A.guest = true; G.name = name;
+}
+
+// ---------- PREVIEW: a tiny local "server" so the demo has a real coin wallet (same rules as arena.sql) ----------
+const PKEY = 'arena_preview_profile';
+function pLoad() { try { return JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch { return null; } }
+function pSave(p) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch {} }
+export function resetPreview() { try { localStorage.removeItem(PKEY); localStorage.removeItem('arena_guest_loadout'); localStorage.removeItem('arena_guest_gear'); } catch {} }
+function newPreviewProfile(username) {
+  return { username, xp: 0, level: 1, credits: 1500, owned: [], weapon_levels: {}, loadout: null, gear: {}, equipped: {}, kills: 0, deaths: 0, headshots: 0,
+    wins: 0, matches: 0, damage: 0, play_seconds: 0, created_at: new Date().toISOString(), is_admin: false, banned: false, history: [] };
+}
+const priceOf = (key) => { const [t, id] = [key.slice(0, 1), key.slice(2)]; const src = { w: WEAPONS, a: ATTACH, c: CAMOS, s: COSMETICS }[t]; return src?.[id] ? (src[id].price || 0) : null; };
+function levelFor(xp) { let l = 1; while (xp >= levelNeed(l) && l < 300) { xp -= levelNeed(l); l++; } return l; }
+async function localRpc(name, a) {
+  const p = A.profile; if (!p) throw new Error('not signed in');
+  const fail = (m) => { throw new Error(m); };
+  let out;
+  switch (name) {
+    case 'fps_me': out = p; break;
+    case 'fps_buy': {
+      const price = priceOf(a.item); if (price == null) fail('unknown item');
+      if (owns(a.item)) fail('already owned'); if (p.credits < price) fail('Not enough coins');
+      p.credits -= price; p.owned.push(a.item); out = { credits: p.credits }; break;
+    }
+    case 'fps_upgrade_weapon': {
+      if (!owns('w:' + a.weapon)) fail('unlock the weapon first');
+      const lvl = p.weapon_levels[a.weapon] || 1; if (lvl >= MAX_WEAPON_LEVEL) fail('already max level');
+      const cost = UPGRADE_COST[lvl]; if (p.credits < cost) fail('Not enough coins');
+      p.credits -= cost; p.weapon_levels[a.weapon] = lvl + 1; out = { credits: p.credits, level: lvl + 1 }; break;
+    }
+    case 'fps_save_loadout': p.loadout = a.loadout; p.gear = a.gear; out = true; break;
+    case 'fps_equip': { const c = COSMETICS[a.item]; if (!c || c.kind === 'emote' || !owns('s:' + a.item)) fail('cannot equip that'); p.equipped = { ...p.equipped, [c.kind]: a.item }; out = p.equipped; break; }
+    case 'fps_submit_match': {
+      const r = a.p, secs = Math.min(3600, Math.max(0, r.seconds | 0)), k = Math.max(0, r.kills | 0), hs = Math.min(k, Math.max(0, r.headshots | 0)), dmg = Math.max(0, r.damage | 0);
+      const won = !!r.won && secs >= 60;
+      const mult = r.online ? 1.3 : ({ insane: 2, hard: 1.5, normal: 1, easy: .5 }[r.diff] ?? .5);
+      const xp = secs < 40 ? 0 : Math.min(800, Math.round((Math.min(secs, 1800) / 10 + k * 12 + hs * 4 + dmg / 40) * mult));
+      const cg = Math.round(xp * .8) + (won ? 25 : 0), old = p.level;
+      p.xp += xp; p.level = levelFor(p.xp); p.credits += cg; p.kills += k; p.deaths += Math.max(0, r.deaths | 0); p.headshots += hs; p.damage += dmg;
+      p.wins += won ? 1 : 0; p.matches += secs >= 40 ? 1 : 0; p.play_seconds += secs;
+      p.history = [{ won, mode: r.mode, online: false, diff: r.diff, kills: k, deaths: r.deaths | 0, headshots: hs, xp, created_at: new Date().toISOString() }, ...(p.history || [])].slice(0, 15);
+      out = { xp_gain: xp, credit_gain: cg, level: p.level, leveled_up: p.level > old, mult }; break;
+    }
+    default: fail('Not available in the preview');
+  }
+  pSave(p); return JSON.parse(JSON.stringify(out));
+}
+
+// ---------- progression ----------
+export function levelProgress(p = A.profile) {
+  if (!p) return { level: 1, into: 0, need: levelNeed(1) };
+  let xp = p.xp, l = 1; while (xp >= levelNeed(l) && l < 300) { xp -= levelNeed(l); l++; }
+  return { level: l, into: xp, need: levelNeed(l) };
+}
+export const myLevel = () => A.profile?.level || 1;
+export const credits = () => A.profile?.credits || 0;
+
+// ownership: weapons "w:id", attachments "a:id", camos "c:id", cosmetics "s:id"
+const FREE = new Set([...Object.keys(WEAPONS).filter(k => !WEAPONS[k].price).map(k => 'w:' + k), ...Object.keys(ATTACH).filter(k => !ATTACH[k].price).map(k => 'a:' + k), 'c:none', ...FREE_COSMETICS.map(k => 's:' + k)]);
+export const owns = (key) => FREE.has(key) || (!A.guest && !!A.profile?.owned?.includes(key));
+export const weaponLevel = (w) => Math.max(1, Math.min(MAX_WEAPON_LEVEL, A.profile?.weapon_levels?.[w] || 1));
+export const upgradeCost = (w) => UPGRADE_COST[weaponLevel(w)] ?? null;
+
+// loadout + per-weapon gear (attachments + camo). Guests keep theirs on this device.
+export function myLoadout() {
+  const src = A.guest ? JSON.parse(localStorage.getItem('arena_guest_loadout') || 'null') : A.profile?.loadout;
+  const lo = { ...DEFAULT_LOADOUT, ...(src || {}) };
+  for (const k of Object.keys(lo)) if (!WEAPONS[lo[k]] || !owns('w:' + lo[k]) || WEAPONS[lo[k]].slot !== k) lo[k] = DEFAULT_LOADOUT[k];
+  return lo;
+}
+export function myGear() {
+  const src = A.guest ? JSON.parse(localStorage.getItem('arena_guest_gear') || '{}') : (A.profile?.gear || {});
+  const out = {};
+  for (const w of Object.keys(WEAPONS)) {
+    const g = src[w] || {}, att = {};
+    for (const [sl, a] of Object.entries(g.att || {})) if (ATTACH[a]?.slot === sl && owns('a:' + a)) att[sl] = a;
+    out[w] = { att, camo: CAMOS[g.camo] && owns('c:' + g.camo) ? g.camo : 'none', lvl: weaponLevel(w) };
+  }
+  return out;
+}
+export async function saveLoadout(loadout, gear) {
+  const slim = {}; for (const [w, g] of Object.entries(gear)) if (Object.keys(g.att || {}).length || (g.camo && g.camo !== 'none')) slim[w] = { att: g.att, camo: g.camo };
+  if (A.guest) { localStorage.setItem('arena_guest_loadout', JSON.stringify(loadout)); localStorage.setItem('arena_guest_gear', JSON.stringify(slim)); return; }
+  await rpc('fps_save_loadout', { loadout, gear: slim });
+  A.profile.loadout = loadout; A.profile.gear = slim;
+}
+export async function buyItem(key) { const r = await rpc('fps_buy', { item: key }); await refreshProfile(); return r; }
+export async function upgradeWeapon(w) { const r = await rpc('fps_upgrade_weapon', { weapon: w }); await refreshProfile(); return r; }
+
+export function myLook() { return A.guest ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...(A.profile?.equipped || {}) }; }
+export async function equipCosmetic(id) { const r = await rpc('fps_equip', { item: id }); A.profile.equipped = r; return r; }
+export const myEmotes = () => Object.keys(COSMETICS).filter(k => COSMETICS[k].kind === 'emote' && owns('s:' + k));
+
+export async function submitMatch(stats) { if (A.guest || !A.user) return null; const r = await rpc('fps_submit_match', { p: stats }); await refreshProfile(); return r; }
+export const getMissions = () => rpc('fps_get_missions');
+export async function claimMission(id) { const r = await rpc('fps_claim_mission', { mission_id: id }); await refreshProfile(); return r; }
+export const leaderboard = (stat = 'xp', weekly = false, lim = 10) => rpc('fps_leaderboard', { stat, weekly, lim });
+export async function history() {
+  if (A.guest) return [];
+  if (PREVIEW) return A.profile?.history || [];
+  const { data, error } = await sb.from('fps_matches').select('*').eq('user_id', A.user.id).order('created_at', { ascending: false }).limit(15);
+  if (error) throw new Error(errText(error)); return data;
+}
+// friends (shared with BedWars)
+export const myFriends = () => rpc('my_friends');
+export const addFriend = (name) => rpc('send_friend_request', { friend_name: name });
+export const respondFriend = (id, accept) => rpc('respond_friend', { other: id, accept });
+export const removeFriend = (id) => rpc('remove_friend', { other: id });
+// admin (shared tools + Arena extras)
+export const isAdmin = () => !!A.profile?.is_admin;
+export const adminFind = (q) => rpc('admin_find', { q });
+export const adminSetPassword = (id, pw) => rpc('admin_set_password', { target: id, new_password: pw });
+export const adminUpdate = (id, changes) => rpc('admin_update', { target: id, changes });
+export const adminArena = (id, changes) => rpc('fps_admin_update', { target: id, changes });
+export const adminArenaGet = (id) => rpc('fps_admin_get', { target: id });
