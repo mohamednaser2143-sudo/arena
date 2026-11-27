@@ -311,6 +311,10 @@ function sendBots() {
 }
 function applyState(e, d, gear, lo) {
   const [x, y, z, yaw, pitch, hp, dead, wid, cr, ads, gg, shots, drop] = d;
+  // Battle Royale: players are untouchable while gliding. When THEY land, their copy here must become hittable too
+  // (only their own game runs land(), so without this they'd stay invincible on everyone else's screen).
+  if (e.dropping && !drop) e.invulnUntil = Math.min(e.invulnUntil, performance.now() + 600);
+  else if (drop) e.invulnUntil = Infinity;
   e.dropping = !!drop;
   if (gear) e.gear = gear; if (lo) e.loadout = lo;
   const jump = e.target.distanceTo(new THREE.Vector3(x, y, z)) > 20;
