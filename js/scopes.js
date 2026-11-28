@@ -16,10 +16,10 @@ export function sightSVG(optic) {
     <path d="M500 268 v-30" stroke="#14171c" stroke-width="40"/>
     <path d="M410 735 L590 735 L620 812 L380 812 Z" fill="#1b1f25"/><rect x="360" y="800" width="280" height="12" rx="3" fill="#2a3038"/>
     <circle cx="500" cy="500" r="7" fill="${RED}" filter="url(#g)"/></svg>`;
-  // Classic Holo: the real 3D sight on the gun is the frame — only the glowing reticle is drawn
-  if (optic === 'classic') return head + `<defs>${glow('g', GREEN)}</defs><g filter="url(#g)" stroke="${GREEN}" stroke-width="3" fill="none"><circle cx="500" cy="500" r="22"/></g><circle cx="500" cy="500" r="3.5" fill="${GREEN}" filter="url(#g)"/></svg>`;
-  if (optic === 'classicPreview') return head + `<defs>${glow('g', GREEN)}</defs><rect x="395" y="415" width="210" height="190" fill="none" stroke="#0c0d10" stroke-width="26"/><rect x="420" y="602" width="160" height="60" fill="#0c0d10"/>
-    <g filter="url(#g)" stroke="${GREEN}" stroke-width="3" fill="none"><circle cx="500" cy="510" r="22"/></g><circle cx="500" cy="510" r="3.5" fill="${GREEN}"/></svg>`;
+  // Classic Holo (the v1.6 sight): the real 3D frame on the gun + a small red dot in the middle, nothing else
+  if (optic === 'classic') return head + `<defs>${glow('g', RED)}</defs><circle cx="500" cy="500" r="5.5" fill="${RED}" filter="url(#g)"/></svg>`;
+  if (optic === 'classicPreview') return head + `<defs>${glow('g', RED)}</defs><rect x="395" y="415" width="210" height="190" fill="none" stroke="#0c0d10" stroke-width="26"/><rect x="380" y="402" width="240" height="22" fill="#0c0d10"/><rect x="420" y="602" width="160" height="60" fill="#0c0d10"/>
+    <circle cx="500" cy="510" r="6" fill="${RED}" filter="url(#g)"/></svg>`;
   if (optic === 'holo') return head + `<defs>${glow('g', GREEN)}<linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8f4ff" stop-opacity=".12"/><stop offset="1" stop-color="#0a1a2a" stop-opacity=".2"/></linearGradient></defs>
     <rect x="270" y="345" width="460" height="320" rx="36" fill="url(#gl)"/>
     <rect x="252" y="327" width="496" height="356" rx="48" fill="none" stroke="#15181d" stroke-width="36"/>

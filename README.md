@@ -17,6 +17,7 @@ A fast browser FPS (in the style of Roblox Rivals) built with three.js and Supab
 
 ### 2.2
 - **🛒 Item Shop + SETS:** a set is an animated gun skin plus the matching animated avatar, bought together. 9 sets: Toxic (3500), Cyber (4000), Inferno (4500), Frost Emperor (5000), Void (5500), Golden Dragon (6000), **Neon Strike** (3500), **Solar Flare** (4000) and **Shadow Reaper** (5000). Open it with the new **SHOP** tab or the featured-set card on the menu. Buy it, then **WEAR IT** to put on the outfit and the skin together.
+- **Classic Holo is back to the v1.6 look:** the black 3D frame on the gun with a small **red dot** in the middle (the green ring is gone).
 - **New firing range with 3 zones** (from where you spawn): **LEFT** = moving targets that slide back and forth, **RIGHT** = jumping targets, **FRONT** = the **⚡ Reaction Drill**: shoot the green cube, 3 big cubes pop up, and you shoot them as fast as you can. All targets are bigger, and FIRING RANGE always puts you at the spawn facing the drill. You play 5 rounds; it shows your times and average and saves your best.
 
 ### 2.1
