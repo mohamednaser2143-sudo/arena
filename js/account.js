@@ -2,7 +2,7 @@
 // Every rule (prices, XP) is checked by the database functions in supabase/arena.sql.
 import { sb, online } from './net.js';
 import { G } from './state.js';
-import { WEAPONS, ATTACH, CAMOS, COSMETICS, FREE_COSMETICS, DEFAULT_LOOK, DEFAULT_LOADOUT, levelNeed, UPGRADE_COST, MAX_WEAPON_LEVEL, PREVIEW, BATTLE_PASS, bpTier, bpRewards } from './config.js';
+import { WEAPONS, ATTACH, CAMOS, COSMETICS, FREE_COSMETICS, DEFAULT_LOOK, DEFAULT_LOADOUT, levelNeed, UPGRADE_COST, MAX_WEAPON_LEVEL, PREVIEW, BATTLE_PASS, bpTier, bpRewards, SETS } from './config.js';
 
 export const A = { user: null, profile: null, guest: true };
 const EMAIL_DOMAIN = 'players.example.com';   // same as BedWars so the same login works
@@ -85,6 +85,8 @@ async function localRpc(name, a) {
   let out;
   switch (name) {
     case 'fps_me': p.is_admin = true; if (p.bp_season !== BATTLE_PASS.season) Object.assign(p, { bp_season: BATTLE_PASS.season, bp_xp: 0, bp_premium: false, bp_claimed: [] }); out = p; break;
+    case 'fps_buy_set': { const st = SETS[a.set_id]; if (!st) fail('unknown set'); if (st.items.every(i => p.owned.includes(i))) fail('you already own this set'); if (p.credits < st.price) fail('Not enough coins');
+      p.credits -= st.price; for (const i of st.items) if (!p.owned.includes(i)) p.owned.push(i); out = { credits: p.credits, owned: p.owned }; break; }
     case 'fps_bp_buy': { if (p.bp_premium) fail('you already have the battle pass'); if (p.credits < BATTLE_PASS.price) fail('Not enough coins'); p.credits -= BATTLE_PASS.price; p.bp_premium = true; out = { credits: p.credits, bp_premium: true }; break; }
     case 'fps_bp_claim_all': {
       const tierNow = bpTier(p.bp_xp), got = []; let coins = 0; p.bp_claimed = p.bp_claimed || [];
@@ -121,6 +123,7 @@ async function localRpc(name, a) {
     // admin tools work on yourself in the preview, so you can try them
     case 'admin_find': out = [{ id: 'preview', username: p.username, is_admin: true, banned: false }]; break;
     case 'fps_admin_get': out = p; break;
+    case 'fps_admin_reset': { const name = p.username; const f = newPreviewProfile(name); Object.keys(p).forEach(k => delete p[k]); Object.assign(p, f); out = p; break; }
     case 'fps_admin_update': {
       if (a.target !== 'preview') fail('Not available in the preview');
       const c = a.changes || {};
@@ -186,6 +189,7 @@ export const myEmotes = () => Object.keys(COSMETICS).filter(k => COSMETICS[k].ki
 export const bpXp = () => (A.profile?.bp_season ?? BATTLE_PASS.season) === BATTLE_PASS.season ? (A.profile?.bp_xp || 0) : 0;
 export const bpPremium = () => !!A.profile?.bp_premium && (A.profile?.bp_season ?? BATTLE_PASS.season) === BATTLE_PASS.season;
 export const bpClaimed = () => new Set(A.profile?.bp_claimed || []);
+export async function buySet(id) { const r = await rpc('fps_buy_set', { set_id: id }); await refreshProfile(); return r; }
 export async function bpBuy() { const r = await rpc('fps_bp_buy'); await refreshProfile(); return r; }
 export async function bpClaimAll() { const r = await rpc('fps_bp_claim_all'); await refreshProfile(); return r; }
 export async function submitMatch(stats) { if (A.guest || !A.user) return null; const r = await rpc('fps_submit_match', { p: stats }); await refreshProfile(); return r; }
@@ -210,3 +214,4 @@ export const adminSetPassword = (id, pw) => rpc('admin_set_password', { target: 
 export const adminUpdate = (id, changes) => rpc('admin_update', { target: id, changes });
 export const adminArena = (id, changes) => rpc('fps_admin_update', { target: id, changes });
 export const adminArenaGet = (id) => rpc('fps_admin_get', { target: id });
+export async function adminArenaReset(target) { const r = await rpc('fps_admin_reset', { target }); if (target === A.user?.id || PREVIEW) await refreshProfile(); return r; }

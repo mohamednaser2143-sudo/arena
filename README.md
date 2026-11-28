@@ -2,6 +2,29 @@
 
 A fast browser FPS (in the style of Roblox Rivals) built with three.js and Supabase. It needs no install and runs straight from GitHub Pages.
 
+## ✨ New in 2.0
+- **A brand-new main menu (Fortnite style):** your character stands on a stage in the middle, with tabs along the top (Play, Loadout, Locker, Armory, Battle Pass, Missions, Career), your party and Battle Pass on the left, and the selected mode with a big yellow **PLAY** button at the bottom right. Click the mode card to open **Select Mode**: pick vs Bots or Online, the mode, Build or No Build, difficulty, players and map (every map shows a preview picture). The old shooting range is now the **Firing Range** button, and Esc brings you back.
+- **Real pictures instead of emojis:** guns, outfits, hats and emotes are rendered from the actual 3D models in the Loadout, Armory, Locker, Battle Pass, the hotbar and the kill feed.
+- **New Armory:** stat bars (damage, fire rate, range, control, mobility, magazine) that show what the next upgrade adds; tabs for Upgrade, Optic, Attachments and Camo; and a **scope view** that shows exactly what each sight looks like (iron sights, red dot, holographic, 2×, 4×, 8×) before you buy it.
+- **TRY IT:** test any gun with any attachments in a practice match against moving targets that never shoot back, even before you buy it.
+- **Cleaner sights in game:** red dot, holographic and 2× now show a crisp sight frame and reticle when you aim (no more messy model clipping), and the 4× and 8× scopes have proper crosshairs.
+- **Fortnite-style dances with music:** dances loop until you move and each one has its own beat. Six new dances: **Groove** (free for everyone), Hype, Wiggle, Running Man, Disco Point and Twist, plus better Party Dance and Floss. Emote on the main menu with the EMOTE button or X.
+- **Medals and streaks (CoD style):** Elimination, Headshot, Double/Triple/Multi Kill, First Blood, Revenge, Longshot, Comeback, Killing Spree, Rampage and Unstoppable, each with points and a sound.
+- **3 new modes:** 🎯 **Sniper Showdown** (snipers + knives only), 🚩 **Hardpoint** (hold the moving zone) and 🏷️ **Kill Confirmed** (grab dog tags to score or deny). These are vs bots for now.
+- **2 new maps:** 🚢 **Shipping Docks** (container lanes, a crane and an office) and 🛕 **Sunset Temple** (three lanes around a raised temple).
+- **Balance:** bots are much easier on Easy and Normal (worse aim, softer hits, they fire in bursts). A **sniper headshot always kills**, and a body shot never one-shots, even at ★5.
+- **Admin → Reset:** "Reset MY account" (Quick Tools) and "Reset account" on any player wipes their Arena progress (coins, level, guns, skins, Battle Pass, stats) back to a brand-new player. Their login and admin rights stay.
+
+### 2.2
+- **🛒 Item Shop + SETS:** a set is an animated gun skin plus the matching animated avatar, bought together. 9 sets: Toxic (3500), Cyber (4000), Inferno (4500), Frost Emperor (5000), Void (5500), Golden Dragon (6000), **Neon Strike** (3500), **Solar Flare** (4000) and **Shadow Reaper** (5000). Open it with the new **SHOP** tab or the featured-set card on the menu. Buy it, then **WEAR IT** to put on the outfit and the skin together.
+- **New firing range with 3 zones** (from where you spawn): **LEFT** = moving targets that slide back and forth, **RIGHT** = jumping targets, **FRONT** = the **⚡ Reaction Drill**: shoot the green cube, 3 big cubes pop up, and you shoot them as fast as you can. All targets are bigger, and FIRING RANGE always puts you at the spawn facing the drill. You play 5 rounds; it shows your times and average and saves your best.
+
+### 2.1
+- **Premium Battle Pass now costs 🪙 3000.**
+- **6 animated gun skins** (they move in game): Plasma Flow (free track, tier 37), Prism (rainbow), Digital Rain, Thunderstorm, Inferno and Nebula (premium).
+- **4 new Battle Pass avatars:** Astronaut, Pharaoh, Mecha Unit and Neon Phantom (pulsing neon).
+- **Classic Holo** sight is back: the original holo sight built onto the gun, free for everyone (Armory → Optic).
+
 ## Modes
 - **💀 Free For All**: 5 minutes, and the most kills wins (or first to 30).
 - **🤝 Team Deathmatch**: Red vs Blue, first team to 40 kills.
@@ -85,7 +108,7 @@ Warehouse, Desert Town, Neon Arena and Skyline.
 ## ⭐ Battle Pass
 **Season 1: Four Kingdoms** has 40 tiers. Every match (and every mission) gives Battle Pass XP; each tier takes 500.
 - **Free track** (for everyone with an account): the Salute, Brrr! and Jumping Jacks emotes, a Snow Beanie and Cowboy Hat, the Explorer outfit, gun skins and coins.
-- **Premium track** (🪙 950 coins, once per season): 10 emotes (Chicken Dance, Air Guitar, Floss, Backflip, Crown Rise and more), 7 outfits (Forest Ranger, Lumberjack, Sand Raider, Yeti, Magma Walker, **Frost King** at tier 40), hats like the animated Flame Crown, gun skins (Glacier, Molten, Aurora, Dragon Scale, Void…) and lots of coins.
+- **Premium track** (🪙 3000 coins, once per season): 10 emotes (Chicken Dance, Air Guitar, Floss, Backflip, Crown Rise and more), 7 outfits (Forest Ranger, Lumberjack, Sand Raider, Yeti, Magma Walker, **Frost King** at tier 40), hats like the animated Flame Crown, gun skins (Glacier, Molten, Aurora, Dragon Scale, Void…) and lots of coins.
 - Click any reward to **preview it in 3D** on your character or gun. Press **Claim** to collect everything you've reached. The red badge on the button shows how many rewards are waiting.
 - Battle Pass items can't be bought in the shop; in the Locker and Armory they show ⭐ with the tier they come from.
 - **New season:** change `BATTLE_PASS` in `js/config.js` (bump `season`, pick new rewards), then run `supabase/arena.sql` again. Everyone starts the new season at tier 1.

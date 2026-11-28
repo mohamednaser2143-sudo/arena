@@ -250,6 +250,27 @@ const TR = {
   'Polar Lodge': 'Kutup Kulübesi', 'Frostbite Peak': 'Ayaz Zirvesi', 'Icicle Inn': 'Buz Hanı', 'Glacier Gate': 'Buzul Kapısı', 'Snowy Summit': 'Karlı Doruk',
   'Timber Hollow': 'Kereste Çukuru', 'Mossy Glade': 'Yosunlu Açıklık', 'Ranger Outpost': 'Korucu Karakolu', 'Sunbaked Ruins': 'Güneş Harabeleri', 'Cactus Canyon': 'Kaktüs Kanyonu',
   'Oasis Springs': 'Vaha Pınarı', 'Mirage Market': 'Serap Pazarı', 'The Battle Pass': 'Savaş Bileti',
+  // v2.0 menus
+  'PLAY': 'OYNA', 'LOADOUT': 'TEÇHİZAT', 'LOCKER': 'DOLAP', 'ARMORY': 'CEPHANELİK', 'BATTLE PASS': 'SAVAŞ BİLETİ', 'SHOP': 'MAĞAZA', 'ITEM SHOP': 'EŞYA MAĞAZASI', 'Featured set': 'Öne çıkan set', 'REACTION DRILL': 'REFLEKS ANTRENMANI', '↔ MOVING TARGETS': '↔ HAREKETLİ HEDEFLER', '⤴ JUMPING TARGETS': '⤴ ZIPLAYAN HEDEFLER', '⚡ REACTION DRILL — shoot the green cube, then the 3 cubes': '⚡ REFLEKS ANTRENMANI — yeşil küpü vur, sonra 3 küpü', 'Round': 'Tur', 'Shoot the green cube to start': 'Başlamak için yeşil küpü vur', 'Average': 'Ortalama', 'Best': 'En iyi', 'MISSIONS': 'GÖREVLER', 'CAREER': 'KARİYER',
+  'PARTY': 'GRUP', 'Play with friends online': 'Arkadaşlarınla çevrimiçi oyna', 'FIRING RANGE': 'ATIŞ POLİGONU', 'Walk around, test guns on dummies, meet players': 'Gez, mankenlerde silah dene, oyuncularla tanış',
+  'EMOTE': 'HAREKET', 'Emotes': 'Hareketler', 'CHANGE': 'DEĞİŞTİR', 'PLAY ONLINE': 'ÇEVRİMİÇİ OYNA', 'VS BOTS': 'BOTLARA KARŞI', 'ONLINE': 'ÇEVRİMİÇİ', 'BUILD': 'İNŞA', 'NO BUILD': 'İNŞA YOK',
+  'PLAYERS': 'OYUNCU', 'BOTS': 'BOT', 'SELECT MODE': 'MOD SEÇ', 'CONFIRM': 'ONAYLA', 'BUILDING': 'İNŞA', 'BOT DIFFICULTY': 'BOT ZORLUĞU', 'SIZE': 'BOYUT', 'TEAM SIZE': 'TAKIM BOYUTU', 'MAP': 'HARİTA', 'Random': 'Rastgele',
+  'You get matched with other players. Bots fill the empty spots.': 'Diğer oyuncularla eşleşirsin. Boş yerleri botlar doldurur.', 'LEVEL': 'SEVİYE', 'GUEST': 'MİSAFİR', 'Sign in to earn rewards': 'Ödül kazanmak için giriş yap',
+  'Code': 'Kod', 'This mode is vs bots only for now': 'Bu mod şimdilik sadece botlara karşı', 'Online play is off in the preview — playing vs bots': 'Önizlemede çevrimiçi kapalı — botlara karşı oynanıyor', 'Offline — playing vs bots': 'Çevrimdışı — botlara karşı oynanıyor',
+  'Loadout': 'Teçhizat', 'Locker': 'Dolap', 'Armory': 'Cephanelik', 'EQUIPPED': 'TAKILI', 'EQUIP': 'TAK', 'TRY': 'DENE', 'TRY IT': 'DENE', 'UNLOCK': 'AÇ', 'BUY': 'SATIN AL', 'None': 'Yok', 'Standard': 'Standart',
+  'Scopes, attachments, camos and upgrades are in the Armory.': 'Dürbünler, ekler, kamuflajlar ve yükseltmeler Cephanelik\'te.', 'Account needed': 'Hesap gerekli',
+  'DAMAGE': 'HASAR', 'FIRE RATE': 'ATIŞ HIZI', 'RANGE': 'MENZİL', 'CONTROL': 'KONTROL', 'MOBILITY': 'HAREKET', 'MAGAZINE': 'ŞARJÖR',
+  'UPGRADE': 'YÜKSELT', 'OPTIC': 'NİŞANGÂH', 'ATTACHMENTS': 'EKLER', 'CAMO': 'KAMUFLAJ', 'BARREL': 'NAMLU', 'UNDERBARREL': 'NAMLU ALTI', 'MAX LEVEL': 'MAKS SEVİYE', 'Upgrade to': 'Yükselt:',
+  'Each level: +5% damage, −6% recoil, −5% reload time.': 'Her seviye: +%5 hasar, −%6 geri tepme, −%5 şarjör süresi.', 'Unlock the gun first.': 'Önce silahı aç.', 'Upgrades need an account.': 'Yükseltmeler için hesap gerekli.',
+  'Full scope: hold right click to look through it.': 'Tam dürbün: içinden bakmak için sağ tıkı basılı tut.', 'See-through sight: the reticle shows while you aim.': 'Şeffaf nişangâh: nişan alırken artı görünür.', 'Basic sights. Small zoom.': 'Basit nişangâh. Az yakınlaştırma.',
+  'Drag to spin': 'Döndürmek için sürükle', 'Trying on': 'Deniyorsun', 'OUTFITS': 'KIYAFETLER', 'HATS': 'ŞAPKALAR', 'EMOTES': 'HAREKETLER', 'NAME COLOURS': 'İSİM RENKLERİ',
+  'Practice: the targets never shoot back. Press Leave when you are done.': 'Antrenman: hedefler ateş etmez. Bitince Ayrıl\'a bas.', 'Practice': 'Antrenman',
+  'Sniper Showdown': 'Keskin Nişancı Düellosu', 'Hardpoint': 'Bölge Kontrolü', 'Kill Confirmed': 'Öldürme Onaylandı',
+  'Snipers and knives only. One headshot, one kill. First to 20.': 'Sadece keskin nişancı ve bıçak. Tek kafa vuruşu, tek ölüm. 20\'ye ilk ulaşan kazanır.',
+  'Hold the zone to score. It moves every minute. First team to 150 wins.': 'Puan için bölgeyi tut. Her dakika yer değiştirir. 150\'ye ilk ulaşan takım kazanır.',
+  "Kills drop dog tags. Grab enemy tags to score, grab your own team's to deny. First to 40.": 'Ölenler künye düşürür. Düşman künyesini al puan kazan, takımınınkini al engelle. 40\'a ilk ulaşan kazanır.',
+  'Shipping Docks': 'Liman', 'Sunset Temple': 'Gün Batımı Tapınağı', 'Groove': 'Ritim', 'Party Dance': 'Parti Dansı', 'Hype': 'Coşku', 'Wiggle': 'Dalga', 'Running Man': 'Koşan Adam', 'Disco Point': 'Disko', 'Twist': 'Twist',
+  'NEW': 'YENİ', 'Reset MY account': 'HESABIMI sıfırla', 'Reset account': 'Hesabı sıfırla', 'MENU': 'MENÜ',
 };
 
 let compiled = null;

@@ -2,7 +2,7 @@
 import { structBlast } from './structs.js';
 import { THREE, mat, burst } from './engine.js';
 import { G } from './state.js';
-import { WEAPONS, TEAMS } from './config.js';
+import { WEAPONS, TEAMS, BOT_DIFF } from './config.js';
 import { rayWorld, lineOfSight, smokes, fits } from './world.js';
 import { sfx, gunSound } from './audio.js';
 import { popNumber } from './ui.js';
@@ -83,12 +83,16 @@ export function tryFire(e, dir, now = performance.now(), trigger = true) {
       if (h.ent) {
         const fall = h.t <= s.range ? 1 : Math.max(.35, 1 - (h.t - s.range) / (s.range * 1.5));
         const hs = h.part === 'head';
-        const dmg = s.dmg * fall * (hs ? s.hs : 1);
+        let dmg = s.dmg * fall * (hs ? s.hs : 1);
+        const W0 = WEAPONS[id];
+        if (W0?.hsKill && hs) dmg = Math.max(dmg, 150);          // sniper headshot = always a kill (any level, any range)
+        if (W0?.bodyCap && !hs) dmg = Math.min(dmg, W0.bodyCap);   // ...but a body shot never one-shots, even fully upgraded
         const prev = hits.get(h.ent) || { dmg: 0, hs: false, point: h.point };
         prev.dmg += dmg; prev.hs ||= hs; hits.set(h.ent, prev);
-      } else if (h.normal) { impact(h.point, h.normal); if (h.box?.kind === 'build' && e.kind !== 'remote') G.onBuildHit?.(h.box, s.dmg * (h.t <= s.range ? 1 : .5)); }
+      } else if (h.normal) { impact(h.point, h.normal); if (h.box?.kind === 'target' && e.kind === 'local') G.onTargetHit?.(h.box); if (h.box?.kind === 'build' && e.kind !== 'remote') G.onBuildHit?.(h.box, s.dmg * (h.t <= s.range ? 1 : .5)); }
     }
-    for (const [ent, hv] of hits) dealDamage(ent, hv.dmg, { id: e.id, name: e.name, team: e.team, weapon: id, hs: hv.hs, x: e.pos.x, y: e.pos.y, z: e.pos.z, kb: s.pellets ? .6 : .15 }, hv.point);
+    const bm = e.kind === 'bot' ? (BOT_DIFF[e.ai?.diff]?.dmg ?? 1) : 1; // bots on easier difficulties hit softer
+    for (const [ent, hv] of hits) dealDamage(ent, hv.dmg * bm, { id: e.id, name: e.name, team: e.team, weapon: id, hs: hv.hs, x: e.pos.x, y: e.pos.y, z: e.pos.z, kb: s.pellets ? .6 : .15 }, hv.point);
   }
   // visuals + sound
   shotFx(e, id, s, shots);

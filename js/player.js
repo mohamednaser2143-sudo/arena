@@ -1,4 +1,5 @@
 // Local player: input, FPS movement (sprint / Ctrl dash), camera, view model, aiming and firing.
+import { sightSVG, isSight } from './scopes.js';
 import { THREE } from './engine.js';
 import { G } from './state.js';
 import { PHYS, WEAPONS, SLOT_ORDER, ATTACH } from './config.js';
@@ -207,10 +208,12 @@ export function updateCamera(dt) {
   if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 16); cam.updateProjectionMatrix(); }
   // scope overlay
   const scoped = s?.scope && adsT > .9 && e.alive;
-  const sc = $('scope'); sc.style.display = scoped ? 'block' : 'none'; if (scoped && sc.dataset.o !== s.optic) { sc.dataset.o = s.optic; sc.className = s.optic === 'x4' ? 'x4' : ''; }
-  // red dot / holo / 2x: a glowing reticle in the middle of the screen while aiming through the (see-through) optic
-  const ret = $('reticle'), rk = !scoped && !thirdActive && e.alive && !G.buildMode && adsT > .72 && ['reddot', 'holo', 'x2'].includes(s?.optic) ? s.optic : '';
-  if (ret.dataset.o !== rk) { ret.dataset.o = rk; ret.className = rk; }
+  $('scope').style.display = 'none';
+  // red dot / holo / 2x: you look through the sight window (crisp reticle); 4x / 8x: full scope — see scopes.js
+  const rk = !scoped && !thirdActive && e.alive && !G.buildMode && adsT > .72 && (isSight(s?.optic) || s?.optic === 'classic') ? s.optic : '';
+  const ret = $('reticle'), sightKey = scoped ? s.optic : rk;
+  if (ret.dataset.o !== sightKey) { ret.dataset.o = sightKey; ret.innerHTML = sightKey ? sightSVG(sightKey) : ''; ret.className = sightKey ? 'on ' + (scoped ? 'scope' : 'sight') : ''; }
+  if (sightKey) ret.style.opacity = scoped ? 1 : Math.min(1, (adsT - .72) / .2);
   // crosshair size from spread
   const ch = $('xhair');
   if (s && !s.melee && !s.utility && e.alive && !G.uiOpen) {
@@ -222,11 +225,13 @@ export function updateCamera(dt) {
   sway.x *= Math.exp(-8 * dt); sway.y *= Math.exp(-8 * dt);
   if (flashT > 0) { flashT -= dt; if (flashT <= 0) flashSprite.material.opacity = 0; }
   flashLight.intensity *= Math.exp(-30 * dt);
-  updateViewModel(dt, e, id, s, scoped);
+  updateViewModel(dt, e, id, s, scoped, isSight(rk) ? rk : ''); // Classic Holo keeps the normal gun + its 3D sight
 }
 const W_melee = (id) => !!WEAPONS[id]?.melee;
+// where the bottom of each on-screen sight's mount is (screen units: 0 = centre, -1 = bottom edge)
+const SIGHT_MOUNT_NDC = { reddot: -.55, holo: -.42, x2: -.77 };
 
-function updateViewModel(dt, e, id, s, scoped) {
+function updateViewModel(dt, e, id, s, scoped, sight = '') {
   if (!vmScene) return;
   const g = id ? e.gearOf(id) : null;
   const key = id + '|' + (g?.camo || '') + '|' + JSON.stringify(g?.att || {});
@@ -244,12 +249,22 @@ function updateViewModel(dt, e, id, s, scoped) {
   bobT += dt * (moving ? (e.sprint ? 13 : 9) : 1.5);
   const bobA = moving ? (e.ads ? .004 : e.sprint ? .03 : .014) : .003;
   const sy = vm.userData.sightY * .42;
-  const hip = new THREE.Vector3(.36, -.34, -.75), ads = new THREE.Vector3(0, -sy, -.62);
+  const hip = new THREE.Vector3(.36, -.34, -.75);
+  let ads = new THREE.Vector3(0, -sy, -.62);
+  // aiming through a red dot / holo / 2x: the sight is drawn on screen (scopes.js) and the gun sits right under it,
+  // so its rail meets the sight's mount — it looks like one rifle with the sight on top
+  const onSight = !!sight && adsT > .72;
+  if (sight) {
+    const z = -.55, ndcY = SIGHT_MOUNT_NDC[sight] ?? -.5, rail = (vm.userData.baseSightY ?? vm.userData.sightY) * .42;
+    const depth = -z - (vm.userData.sightZ || 0) * .42; ads = new THREE.Vector3(0, ndcY * depth * Math.tan(Math.PI / 6) - rail, z);
+  }
+  for (const part of vm.userData.opticParts || []) part.visible = !onSight;
   const p = hip.clone().lerp(ads, adsT);
   p.x += Math.cos(bobT) * bobA - sway.x; p.y += Math.abs(Math.sin(bobT)) * bobA + sway.y;
   p.z += recoil.back * .5;
   p.y -= (1 - equipT) * .6;
-  let rx = recoil.rot * .6, ry = 0, rz = 0;
+  if (onSight) { p.copy(hip.clone().lerp(ads, adsT)); p.z += recoil.back * .25; p.y -= (1 - equipT) * .6; } // steady under the sight
+  let rx = onSight ? recoil.rot * .1 : recoil.rot * .6, ry = 0, rz = 0;
   if (e.sprint && !e.ads) { ry = .6; rz = .25; p.x -= .05; p.y -= .06; rx -= .2; }
   if (reloading) { const r = 1 - (ws.reloadEnd - now) / (s.reload * 1000); const k = Math.sin(Math.min(1, r) * Math.PI); rx -= k * .7; rz += k * .4; p.y -= k * .12; }
   if (W_melee(id)) { const sw = e.avatar.swingT < 1 ? Math.sin(e.avatar.swingT * Math.PI) : 0; ry = -.3 - sw * 1.2; rx = -.2 + sw * .4; p.x += .05 - sw * .25; }

@@ -55,7 +55,7 @@ insert into public.fps_bp_rewards (season, tier, track, reward) values
   (1,6,'premium','s:skin_antlers'),
   (1,7,'free','c:snowcamo'),
   (1,7,'premium','s:outfit_lumber'),
-  (1,8,'premium','coins:150'),
+  (1,8,'premium','c:prism'),
   (1,9,'free','coins:200'),
   (1,9,'premium','s:emote_pushups'),
   (1,10,'premium','c:ice'),
@@ -63,7 +63,7 @@ insert into public.fps_bp_rewards (season, tier, track, reward) values
   (1,11,'premium','coins:200'),
   (1,12,'premium','s:skin_headphones'),
   (1,13,'free','s:emote_shiver'),
-  (1,13,'premium','coins:200'),
+  (1,13,'premium','s:outfit_astro'),
   (1,14,'premium','s:outfit_sand'),
   (1,15,'free','c:sandstorm'),
   (1,15,'premium','s:emote_guitar'),
@@ -72,17 +72,17 @@ insert into public.fps_bp_rewards (season, tier, track, reward) values
   (1,17,'premium','c:lava'),
   (1,18,'premium','s:name_lava'),
   (1,19,'free','s:outfit_explorer'),
-  (1,19,'premium','coins:250'),
+  (1,19,'premium','c:matrix'),
   (1,20,'premium','s:outfit_yeti'),
   (1,21,'free','s:emote_jacks'),
   (1,21,'premium','coins:250'),
   (1,22,'premium','s:emote_floss'),
   (1,23,'free','coins:250'),
   (1,23,'premium','c:aurora'),
-  (1,24,'premium','coins:250'),
+  (1,24,'premium','s:outfit_pharaoh'),
   (1,25,'free','c:autumn'),
   (1,25,'premium','s:skin_tophat'),
-  (1,26,'premium','coins:300'),
+  (1,26,'premium','c:storm'),
   (1,27,'free','s:skin_cowboy'),
   (1,27,'premium','s:outfit_lava'),
   (1,28,'premium','coins:300'),
@@ -90,18 +90,18 @@ insert into public.fps_bp_rewards (season, tier, track, reward) values
   (1,29,'premium','s:emote_backflip'),
   (1,30,'premium','c:dragon'),
   (1,31,'free','s:name_toxic'),
-  (1,31,'premium','coins:300'),
+  (1,31,'premium','s:outfit_mecha'),
   (1,32,'premium','coins:350'),
   (1,33,'free','coins:300'),
   (1,33,'premium','c:void'),
-  (1,34,'premium','coins:350'),
+  (1,34,'premium','c:inferno'),
   (1,35,'free','c:jungle'),
   (1,35,'premium','s:skin_flame'),
   (1,36,'premium','coins:400'),
-  (1,37,'free','coins:400'),
+  (1,37,'free','c:plasma'),
   (1,37,'premium','s:emote_victory'),
-  (1,38,'premium','coins:450'),
-  (1,39,'premium','coins:500'),
+  (1,38,'premium','s:outfit_phantom'),
+  (1,39,'premium','c:nebula'),
   (1,40,'free','s:emote_robot'),
   (1,40,'premium','s:outfit_frostking');
 grant select on public.fps_bp_rewards to anon, authenticated;
@@ -136,6 +136,7 @@ insert into public.fps_items (id, kind, price) values
   ('a:iron','attach',0),
   ('a:reddot','attach',150),
   ('a:holo','attach',200),
+  ('a:classic','attach',0),
   ('a:x2','attach',300),
   ('a:x4','attach',450),
   ('a:x8','attach',600),
@@ -166,6 +167,21 @@ insert into public.fps_items (id, kind, price) values
   ('c:aurora','camo',-1),
   ('c:dragon','camo',-1),
   ('c:void','camo',-1),
+  ('c:plasma','camo',-1),
+  ('c:prism','camo',-1),
+  ('c:matrix','camo',-1),
+  ('c:storm','camo',-1),
+  ('c:inferno','camo',-1),
+  ('c:nebula','camo',-1),
+  ('c:biohazard','camo',-1),
+  ('c:cyberwave','camo',-1),
+  ('c:hellfire','camo',-1),
+  ('c:icecrystal','camo',-1),
+  ('c:voidrift','camo',-1),
+  ('c:golddragon','camo',-1),
+  ('c:neonstrike','camo',-1),
+  ('c:solarflare','camo',-1),
+  ('c:shadowsmoke','camo',-1),
   ('s:skin_default','skin',0),
   ('s:skin_cap','skin',150),
   ('s:skin_ninja','skin',300),
@@ -198,7 +214,13 @@ insert into public.fps_items (id, kind, price) values
   ('s:emote_sit','emote',150),
   ('s:emote_bow','emote',150),
   ('s:emote_laugh','emote',200),
+  ('s:emote_groove','emote',0),
   ('s:emote_dance','emote',250),
+  ('s:emote_hype','emote',400),
+  ('s:emote_wiggle','emote',500),
+  ('s:emote_runman','emote',600),
+  ('s:emote_disco','emote',700),
+  ('s:emote_twist','emote',800),
   ('s:emote_flex','emote',300),
   ('s:emote_spin','emote',300),
   ('s:skin_beanie','skin',-1),
@@ -216,6 +238,19 @@ insert into public.fps_items (id, kind, price) values
   ('s:outfit_sand','outfit',-1),
   ('s:outfit_yeti','outfit',-1),
   ('s:outfit_lava','outfit',-1),
+  ('s:outfit_astro','outfit',-1),
+  ('s:outfit_pharaoh','outfit',-1),
+  ('s:outfit_mecha','outfit',-1),
+  ('s:outfit_phantom','outfit',-1),
+  ('s:outfit_hazmat','outfit',-1),
+  ('s:outfit_cybersuit','outfit',-1),
+  ('s:outfit_infernolord','outfit',-1),
+  ('s:outfit_frostlord','outfit',-1),
+  ('s:outfit_voidwalker','outfit',-1),
+  ('s:outfit_golddragon','outfit',-1),
+  ('s:outfit_neonstrike','outfit',-1),
+  ('s:outfit_solar','outfit',-1),
+  ('s:outfit_reaper','outfit',-1),
   ('s:outfit_frostking','outfit',-1),
   ('s:emote_salute','emote',-1),
   ('s:emote_shiver','emote',-1),
@@ -422,7 +457,7 @@ declare it public.fps_items; me public.fps_profiles;
 begin
   select * into it from public.fps_items where id = item;
   if it.id is null then raise exception 'unknown item'; end if;
-  if it.price < 0 then raise exception 'battle pass reward'; end if;
+  if it.price < 0 then raise exception 'this item comes from the Battle Pass or a set'; end if;
   insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
   select * into me from public.fps_profiles where id = auth.uid() for update;
   if me.id is null then raise exception 'not signed in'; end if;
@@ -485,6 +520,56 @@ begin
   return me.equipped;
 end $$;
 
+-- ---------------------------------------------------------------- 🛒 item shop sets
+-- an animated gun skin + matching animated avatar, only sold together (prices in js/config.js → SETS)
+create table if not exists public.fps_sets (id text primary key, price int not null, items text[] not null);
+alter table public.fps_sets enable row level security;
+delete from public.fps_sets;
+insert into public.fps_sets (id, price, items) values
+  ('toxic',3500,array['c:biohazard','s:outfit_hazmat']),
+  ('cyber',4000,array['c:cyberwave','s:outfit_cybersuit']),
+  ('inferno',4500,array['c:hellfire','s:outfit_infernolord']),
+  ('frost',5000,array['c:icecrystal','s:outfit_frostlord']),
+  ('void',5500,array['c:voidrift','s:outfit_voidwalker']),
+  ('dragon',6000,array['c:golddragon','s:outfit_golddragon']),
+  ('neon',3500,array['c:neonstrike','s:outfit_neonstrike']),
+  ('solar',4000,array['c:solarflare','s:outfit_solar']),
+  ('reaper',5000,array['c:shadowsmoke','s:outfit_reaper']);
+grant select on public.fps_sets to anon, authenticated;
+drop policy if exists "sets readable" on public.fps_sets;
+create policy "sets readable" on public.fps_sets for select using (true);
+
+create or replace function public.fps_buy_set(set_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me public.fps_profiles; st public.fps_sets; it text;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into st from public.fps_sets where id = set_id;
+  if st.id is null then raise exception 'unknown set'; end if;
+  insert into public.fps_profiles (id) values (auth.uid()) on conflict (id) do nothing;
+  select * into me from public.fps_profiles where id = auth.uid() for update;
+  if st.items <@ me.owned then raise exception 'you already own this set'; end if;
+  if me.credits < st.price then raise exception 'not enough coins'; end if;
+  foreach it in array st.items loop if not (it = any(me.owned)) then me.owned := array_append(me.owned, it); end if; end loop;
+  update public.fps_profiles set credits = credits - st.price, owned = me.owned where id = me.id returning * into me;
+  return jsonb_build_object('credits', me.credits, 'owned', me.owned);
+end $$;
+
+-- ---------------------------------------------------------------- admin: reset an account
+-- Wipes a player's Baseplate Arena progress (coins, level, guns, skins, battle pass, stats, missions) so they start fresh,
+-- like they just joined. Their login and their BedWars stuff are NOT touched. Works on yourself too.
+create or replace function public.fps_admin_reset(target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f public.fps_profiles;
+begin
+  if not public.is_admin() then raise exception 'admins only'; end if;
+  delete from public.fps_mission_progress where user_id = target;
+  delete from public.fps_matches where user_id = target;
+  delete from public.fps_profiles where id = target;
+  insert into public.fps_profiles (id) values (target) returning * into f;
+  return to_jsonb(f);
+end $$;
+
 -- ---------------------------------------------------------------- ⭐ battle pass
 -- a new season (bp_season changed in the SQL) starts everyone from tier 1 again
 create or replace function public.fps_bp_check(uid uuid) returns void
@@ -503,8 +588,8 @@ begin
   perform public.fps_bp_check(auth.uid());
   select * into me from public.fps_profiles where id = auth.uid() for update;
   if me.bp_premium then raise exception 'you already have the battle pass'; end if;
-  if me.credits < 950 then raise exception 'not enough coins'; end if;
-  update public.fps_profiles set credits = credits - 950, bp_premium = true where id = me.id returning * into me;
+  if me.credits < 3000 then raise exception 'not enough coins'; end if;
+  update public.fps_profiles set credits = credits - 3000, bp_premium = true where id = me.id returning * into me;
   return jsonb_build_object('credits', me.credits, 'bp_premium', true);
 end $$;
 
@@ -583,7 +668,7 @@ end $$;
 
 revoke execute on function public.fps_me(), public.fps_submit_match(jsonb), public.fps_claim_mission(text), public.fps_buy(text),
   public.fps_upgrade_weapon(text), public.fps_save_loadout(jsonb, jsonb), public.fps_equip(text),
-  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all(), public.fps_bp_check(uuid) from anon, public;
+  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all(), public.fps_bp_check(uuid), public.fps_admin_reset(uuid), public.fps_buy_set(text) from anon, public;
 grant execute on function public.fps_me(), public.fps_submit_match(jsonb), public.fps_claim_mission(text), public.fps_buy(text),
   public.fps_upgrade_weapon(text), public.fps_save_loadout(jsonb, jsonb), public.fps_equip(text),
-  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all() to authenticated;
+  public.fps_admin_get(uuid), public.fps_admin_update(uuid, jsonb), public.fps_bp_buy(), public.fps_bp_claim_all(), public.fps_admin_reset(uuid), public.fps_buy_set(text) to authenticated;

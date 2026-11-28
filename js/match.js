@@ -8,7 +8,7 @@ import { Entity } from './entity.js';
 import { initBot, updateBot } from './bots.js';
 import { applyHit, updateCombatFx, clearCombat, remoteShot, remoteProj, remoteBoom } from './combat.js';
 import { updateLocal, setPlayerHooks, resetViewModel, switchSlot, shake } from './player.js';
-import { hudShow, renderHud, hitMarker, damageFrom, killfeedLine, banner, killBanner, flashScreen } from './hud.js';
+import { hudShow, renderHud, hitMarker, damageFrom, killfeedLine, banner, killBanner, flashScreen, medals } from './hud.js';
 import { $, show, hide, toast, esc, chatLine, setChatHandler, canChat } from './ui.js';
 import { sfx } from './audio.js';
 import { A, submitMatch, levelProgress, bpXp } from './account.js';
@@ -17,6 +17,8 @@ import * as net from './net.js';
 import { setupBREntity, initBR, clearBR, startDrops, updateBR, brAfterDeath, brWinner, brNet, startSpectate, aliveGroups } from './br.js';
 import { tr } from './i18n.js';
 import { structNet } from './structs.js';
+import { frontShown } from './frontend.js';
+import { setupModeEntity, initMode, updateMode, onModeKill, modeTop, clearMode } from './modes.js';
 import { buildNet, initBuild, clearBuild, updateBuild, resetBuilds, giveModeMats } from './build.js';
 
 let onExit = null;
@@ -24,6 +26,8 @@ export function setMatchExit(fn) { onExit = fn; }
 
 // cfg: { online, hostId, mode, map, roster:[{id,name,team,bot,diff,loadout,gear,lvl,look}] }
 export function startMatch(cfg) {
+  // leaving the main menu: it must not keep blocking input in the match
+  G.hubView = null; if (G.uiOpen === 'front' || G.uiOpen === 'modes') G.uiOpen = null; frontShown(false); const msEl = document.getElementById('modeSel'); if (msEl) msEl.style.display = 'none';
   G.mode = 'match';
   if (G.world) { G.scene.remove(G.world); disposeGroup(G.world); }
   G.world = new THREE.Group(); G.scene.add(G.world);
@@ -57,6 +61,7 @@ export function startMatch(cfg) {
     const mate = M.br && M.squad > 1 && r.team === myTeam;
     if (kind !== 'local') e.avatar.setName((mate ? '🤝 ' : '') + (r.lvl ? `[${r.lvl}] ${r.name}` : r.name), M.br ? 'ffa' : team, !M.br && team !== 'ffa');
     if (mode === 'gungame') setGunGame(e, 0);
+    setupModeEntity(m, e);
     e.resetAmmo();
     if (kind === 'bot') initBot(e, e.diff);
     m.stats[e.id] = { name: e.name, team, kills: 0, deaths: 0, hs: 0, gg: 0 };
@@ -69,6 +74,7 @@ export function startMatch(cfg) {
     $('arRow').style.display = 'none';
     if (m.build) { initBuild(m); for (const e of G.entities.values()) giveModeMats(e); }
     for (const e of G.entities.values()) spawn(e, true);
+    initMode(m); m.onScore = () => { if (m.isAuth()) checkWin(); }; m.onMedal = (l) => medals(l);
   }
   // UI
   hide('hubHud'); hide('menuPanel'); hide('endScreen'); hide('deathScreen'); hudShow(true);
@@ -137,6 +143,7 @@ function onKill(ev, fromHere = false) {
   if (victim) { victim.dead = true; victim.avatar.group.visible = false; victim.respawnAt = m.M.br ? Infinity : performance.now() + (m.M.respawn || 3) * 1000; victim.stats.streak = 0; }
   const brOut = m.M.br ? brAfterDeath(m, ev, victim) : null;
   if (m.M.teams && ev.killer && ev.killerTeam !== ev.victimTeam && m.mode === 'tdm') m.teamScore[ev.killerTeam] = (m.teamScore[ev.killerTeam] || 0) + 1;
+  onModeKill(m, ev);
   // gun game: a kill on the last tier (knife) wins. Killers we simulate move up a weapon; knife kills knock the victim back one.
   if (m.mode === 'gungame' && ev.killer && ev.killer !== ev.victim) {
     const prev = killer ? killer.gg : (ks?.gg ?? 0);
@@ -148,7 +155,23 @@ function onKill(ev, fromHere = false) {
     if (victim && (victim.kind === 'local' || victim.kind === 'bot') && ev.melee) { setGunGame(victim, victim.gg - 1); if (vs) vs.gg = victim.gg; if (victim.kind === 'local') toast('🔪 Knifed! You lost a weapon'); }
   }
   if (killer) { killer.stats.streak++; killer.stats.kills++; }
-  if (ev.killer === G.myId && ev.victim !== G.myId) { sfx.killConfirm(); killBanner(ev.victimName, ev.hs, G.local.stats.streak); }
+  if (ev.killer === G.myId && ev.victim !== G.myId) {
+    sfx.killConfirm(); killBanner(ev.victimName, ev.hs, G.local.stats.streak);
+    // medals
+    const now = performance.now(), me = G.local, list = ['kill'];
+    if (ev.hs) list.push('hs');
+    if (ev.melee) list.push('melee');
+    m.multi = now - (m.lastMyKill || 0) < 4500 ? (m.multi || 1) + 1 : 1; m.lastMyKill = now;
+    if (m.multi === 2) list.push('double'); else if (m.multi === 3) list.push('triple'); else if (m.multi >= 4) list.push('multi');
+    if (!m.firstBlood) list.push('first');
+    if (m.nemesis && m.nemesis === ev.victim) { list.push('revenge'); m.nemesis = null; }
+    if (ev.at && me && Math.hypot(ev.at[0] - me.pos.x, ev.at[2] - me.pos.z) > 120) list.push('long');
+    if (me && me.hp < 25) list.push('comeback');
+    const st = me?.stats.streak || 0; if (st === 3) list.push('spree'); else if (st === 6) list.push('rampage'); else if (st === 10) list.push('unstop');
+    medals(list);
+  }
+  if (ev.killer && ev.killer !== ev.victim) m.firstBlood = true;
+  if (ev.victim === G.myId && ev.killer && ev.killer !== G.myId) m.nemesis = ev.killer;
   if (ev.victim === G.myId && !m.M.br) localDeath(ev);
   if (brOut === 'eliminated') brEliminated(ev);
   if (m.isAuth()) checkWin(ev);
@@ -184,8 +207,8 @@ function brEliminated(ev) {
 function checkWin() {
   const m = G.match; if (m.over) return;
   if (m.M.br) { const w = brWinner(m); if (w) finish(w); return; }
-  if (m.mode === 'ffa') { const top = Object.entries(m.stats).sort((a, b) => b[1].kills - a[1].kills)[0]; if (top && top[1].kills >= m.M.limit) finish({ player: top[0] }); }
-  if (m.mode === 'tdm') { for (const t of ['red', 'blue']) if (m.teamScore[t] >= m.M.limit) finish({ team: t }); }
+  if (!m.M.teams && m.mode !== 'gungame' && !m.M.practice) { const top = Object.entries(m.stats).sort((a, b) => b[1].kills - a[1].kills)[0]; if (top && top[1].kills >= m.M.limit) finish({ player: top[0] }); }
+  if (m.M.teams && m.mode !== 'duel') { for (const t of ['red', 'blue']) if (m.teamScore[t] >= m.M.limit) { finish({ team: t }); return; } }
   if (m.mode === 'duel') {
     const alive = (t) => [...G.entities.values()].some(e => e.team === t && e.alive && e.connected);
     if (!m.roundOver && (!alive('red') || !alive('blue'))) {
@@ -200,7 +223,7 @@ function checkWin() {
 }
 function timeUp() {
   const m = G.match;
-  if (m.mode === 'tdm') finish({ team: m.teamScore.red === m.teamScore.blue ? null : m.teamScore.red > m.teamScore.blue ? 'red' : 'blue' });
+  if (m.M.teams && m.mode !== 'duel') finish({ team: m.teamScore.red === m.teamScore.blue ? null : m.teamScore.red > m.teamScore.blue ? 'red' : 'blue' });
   else { const top = Object.entries(m.stats).sort((a, b) => (b[1].gg - a[1].gg) || (b[1].kills - a[1].kills))[0]; finish({ player: top?.[0] }); }
 }
 function startRound(first) {
@@ -248,6 +271,7 @@ async function sendResults(won) {
   const m = G.match; if (!m || m.submitted) return; m.submitted = true;
   const box = $('endRewards'), st = m.stats[G.myId] || {};
   const seconds = Math.round((performance.now() - m.startedAt) / 1000);
+  if (MODES[m.mode]?.practice) { box.innerHTML = '<div class="muted">Practice — no XP or coins.</div>'; return; }
   if (A.guest) { box.innerHTML = '<div class="muted">Playing as a guest — create an account to earn XP, coins and unlocks.</div>'; return; }
   if (seconds < 40) { box.innerHTML = '<div class="muted">Match too short for XP.</div>'; return; }
   const order = ['easy', 'normal', 'hard', 'insane'];
@@ -284,7 +308,7 @@ function renderScoreboard() { $('scoreboard').innerHTML = `<div class="sbT">${G.
 export function leaveMatch() {
   const m = G.match;
   if (m && !m.submitted && !m.over) sendResults(false);
-  hide('endScreen'); hide('deathScreen'); hudShow(false); hide('scoreboard'); $('scope').style.display = 'none';
+  hide('endScreen'); hide('deathScreen'); hudShow(false); hide('scoreboard'); $('scope').style.display = 'none'; clearMode(m); { const rt = $('reticle'); rt.className = ''; rt.innerHTML = ''; rt.dataset.o = ''; }
   if (m?.online) net.leaveParty();
   if (m?.br) clearBR(); else if (m?.build) clearBuild(); hide('brSpec'); hide('endSpec');
   G.match = null; G.camOverride = null;
@@ -363,6 +387,7 @@ export function updateMatch(dt) {
   const now = performance.now(), auth = m.isAuth();
   if (auth && !m.wasAuth) playerLeft(null);
   if (!m.over) updateLocal(dt);
+  if (!m.over) updateMode(m, dt);
   for (const e of G.entities.values()) {
     if (e.kind === 'remote') {
       const gap = e.pos.distanceTo(e.target);
@@ -400,7 +425,9 @@ function renderTop() {
   const left = m.endsAt ? Math.max(0, Math.ceil((m.endsAt - now) / 1000)) : null;
   const tm = left != null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
   let html = '';
-  if (m.mode === 'tdm') html = `<span class="tR">${m.teamScore.red}</span><span class="tTime">${tm}</span><span class="tB">${m.teamScore.blue}</span>`;
+  const mtop = modeTop(m, tm);
+  if (mtop) html = mtop;
+  else if (m.mode === 'tdm') html = `<span class="tR">${m.teamScore.red}</span><span class="tTime">${tm}</span><span class="tB">${m.teamScore.blue}</span>`;
   else if (m.mode === 'duel') html = `<span class="tR">${m.roundWins.red}</span><span class="tTime"><i>ROUND</i> ${m.round}</span><span class="tB">${m.roundWins.blue}</span>`;
   else {
     const me = m.stats[G.myId] || {}; const top = Object.values(m.stats).sort((a, b) => (b.gg - a.gg) || (b.kills - a.kills))[0] || {};

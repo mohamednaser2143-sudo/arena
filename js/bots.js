@@ -1,8 +1,9 @@
 // Bot AI (runs on the match host): walks the nav graph, spots enemies with line of sight,
 // aims with human-like delay and error, strafes, reloads and throws grenades.
+import { zonePos, nearestTag } from './modes.js';
 import { THREE } from './engine.js';
 import { G } from './state.js';
-import { BOT_DIFF, WEAPONS, PHYS } from './config.js';
+import { BOT_DIFF, WEAPONS, PHYS, MODES } from './config.js';
 import { moveBody, lineOfSight, groundAt } from './world.js';
 import { findPath, nearestNode } from './maps.js';
 import { tryFire, tryMelee, startReload, updateWeapons, throwUtility } from './combat.js';
@@ -95,6 +96,7 @@ function brTick(b) {
   // "farm" a little while roaming so we can build cover later
   if (!ai.target && b.mats && b.mats.wood < 150 && now - (ai.landedAt || now) > 8000) b.mats.wood += 2;
   // under fire: throw up a wall
+  if (MODES[G.match?.mode]?.practice) { ai.target = null; ai.alert = null; }
   if (ai.target && now - (b.lastHurt || 0) < 500 && BOT_DIFF[ai.diff] && ai.diff !== 'easy') botPanicBuild(b, ai.target);
   if (!b.loadout[b.slot] && !b.forced) b.slot = bestSlot(b);
   if (ai.mode === 'loot' && !B.loot.has(ai.lootId)) ai.path = [];
@@ -107,6 +109,10 @@ export function initBot(b, diff) {
 
 function pickGoal(b) {
   const nav = G.match.map.nav; if (!nav.length) return null;
+  const m = G.match;
+  // objective modes: go for the zone / grab dog tags
+  if (m.M.hardpoint && Math.random() < .75) { const z = zonePos(m); if (z) return new THREE.Vector3(z.x + (Math.random() - .5) * 12, z.y, z.z + (Math.random() - .5) * 12); }
+  if (m.M.kc) { const t = nearestTag(m, b.pos); if (t && Math.random() < .8) return t; }
   // wander toward a random node, biased toward the last enemy we saw
   if (b.ai.lastSeen && Math.random() < .6) return b.ai.lastSeen.clone();
   for (let i = 0; i < 8; i++) { const n = nav[Math.floor(Math.random() * nav.length)]; if (n.n.length > 1) return new THREE.Vector3(n.x, n.y, n.z); }
@@ -114,6 +120,7 @@ function pickGoal(b) {
 }
 
 function visibleEnemy(b) {
+  if (MODES[G.match?.mode]?.practice) return null; // practice range: bots are moving targets that never shoot back
   const D = BOT_DIFF[b.ai.diff], eye = b.eye(), look = b.lookDir(), m = G.match;
   // the island is big and open: spot people closer in Battle Royale (and even closer right after the drop)
   const scoped = /sniper|dmr/.test(WEAPONS[b.weaponId()]?.model || '') || (b.hotbar && HOTBAR.some(k => ['sniper', 'dmr'].includes(b.loadout[k])));
@@ -152,7 +159,7 @@ export function updateBot(b, dt) {
     // being shot? turn on the shooter (even a sniper far away) if we can see them
     if (b.lastHit && now - b.lastHit.at < 1800 && b.lastHit.id !== ai.target?.id) {
       const atk = G.entities.get(b.lastHit.id);
-      if (atk && atk.alive && atk.team !== 'storm' && (b.team === 'ffa' || atk.team !== b.team)) { const c = atk.pos.clone(); c.y += 3; if (lineOfSight(b.eye(), c)) seen = atk; else if (!ai.target) { ai.lastSeen = atk.pos.clone(); ai.alert = now; } }
+      if (atk && atk.alive && atk.team !== 'storm' && (b.team === 'ffa' || atk.team !== b.team)) { const c = atk.pos.clone(); c.y += 3; if (MODES[G.match?.mode]?.practice) {} else if (lineOfSight(b.eye(), c)) seen = atk; else if (!ai.target) { ai.lastSeen = atk.pos.clone(); ai.alert = now; } }
     }
     if (seen && m.br && bestSlot(b) === 'melee') { const d = seen.pos.distanceTo(b.pos), fresh = now - (ai.landedAt || 0) < 20000; if (d > (fresh && b.hp >= 100 ? 6 : 22)) seen = null; } // knife only: loot first
     if (seen) {
@@ -184,6 +191,7 @@ export function updateBot(b, dt) {
     aimAt.addScaledVector(side0, ai.aimErr.x); aimAt.y += ai.aimErr.y;
     // long shots never get perfectly steady: a small wobble that depends on difficulty (easy misses more snipes)
     if (sniping) { const wob = D.aim * .62 * Math.min(1.6, dist / 90); aimAt.addScaledVector(side0, (Math.random() - .5) * 2 * wob); aimAt.y += (Math.random() - .5) * 2 * wob; }
+    else if (D.wobble) { const wob = D.wobble * Math.min(1.5, .5 + dist / 60); aimAt.addScaledVector(side0, (Math.random() - .5) * 2 * wob); aimAt.y += (Math.random() - .5) * 2 * wob; }
     const want = aimAt.clone().sub(eye).normalize();
     const ty = Math.atan2(-want.x, -want.z), tp = Math.asin(Math.max(-1, Math.min(1, want.y)));
     let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -194,7 +202,10 @@ export function updateBot(b, dt) {
     b.ads = !W.melee && !W.utility && dist > 18 && !W.pellets;
     const settled = !sniping || Math.hypot(ai.aimErr.x, ai.aimErr.y) < .9;
     if (now >= ai.react && off < tol && settled && dist < (W.melee ? W.reach + 1 : 400)) {
-      if (W.melee) tryMelee(b, b.lookDir()); else { b.firing = true; if (tryFire(b, b.lookDir(), now, true) && sniping) ai.react = now + D.react * 1.6, ai.aimErr.set((Math.random() - .5) * D.aim * 1.4, (Math.random() - .5) * D.aim); }
+      // easier bots shoot in bursts with pauses instead of holding the trigger forever
+      const cyc = D.burstOn ? (now % ((D.burstOn + D.burstOff) * 1000)) / 1000 : 0, resting = D.burstOn && cyc > D.burstOn && !W.melee && !sniping;
+      if (resting) b.firing = false;
+      else if (W.melee) tryMelee(b, b.lookDir()); else { b.firing = true; if (tryFire(b, b.lookDir(), now, true) && sniping) ai.react = now + D.react * 1.6, ai.aimErr.set((Math.random() - .5) * D.aim * 1.4, (Math.random() - .5) * D.aim); }
     } else b.firing = false;
     // movement: keep preferred range and strafe (snipers mostly hold still to aim)
     const to = t.pos.clone().sub(b.pos); to.y = 0; const l = to.length() || 1; to.divideScalar(l);

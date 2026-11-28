@@ -5,7 +5,7 @@
 // ============================================================
 export const SUPABASE_URL = 'https://peztvgqqsffcztdfqchx.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlenR2Z3Fxc2ZmY3p0ZGZxY2h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MTIyOTEsImV4cCI6MjExMTA4ODI5MX0.jSOjHRIFnxLFZgnlTQRJKFEBjm3ybPrP9CD02a_0rsw';
-export const VERSION = '1.6';
+export const VERSION = '2.2';
 // PREVIEW = true builds the offline demo: no Supabase, everything unlocked, upgrades saved on this device
 export const PREVIEW = false;
 export const GAME_NAME = 'BASEPLATE ARENA';
@@ -34,7 +34,7 @@ export const WEAPONS = {
   ar:       { name: 'Assault Rifle', slot: 'primary', icon: '🔫', dmg: 22, hs: 1.6, rpm: 620, mag: 30, reload: 2.0, spread: 3.2, ads: .45, recoil: 1.05, range: 140, auto: true, speed: .95, sight: 'iron', model: 'rifle', price: 0, desc: 'Reliable all-rounder.' },
   smg:      { name: 'SMG',           slot: 'primary', icon: '🔫', dmg: 15, hs: 1.5, rpm: 920, mag: 35, reload: 1.7, spread: 3.8, ads: 1.1, recoil: .65, range: 70, auto: true, speed: 1.06, sight: 'iron', model: 'smg', price: 300, desc: 'Shreds up close, fast handling.' },
   shotgun:  { name: 'Shotgun',       slot: 'primary', icon: '💥', dmg: 11, hs: 1.4, rpm: 80, mag: 6, reload: 2.4, spread: 7.5, ads: 5.2, recoil: 4.5, range: 30, pellets: 9, speed: 1, sight: 'iron', model: 'shotgun', price: 450, desc: '9 pellets. Devastating in close range.' },
-  sniper:   { name: 'Sniper',        slot: 'primary', icon: '🎯', dmg: 92, hs: 2.2, rpm: 46, mag: 5, reload: 2.8, spread: 9, ads: 0, recoil: 6.5, range: 600, speed: .88, sight: 'x8', model: 'sniper', price: 600, desc: 'One headshot, one kill.' },
+  sniper:   { name: 'Sniper',        slot: 'primary', icon: '🎯', dmg: 92, hs: 2.2, rpm: 46, mag: 5, reload: 2.8, spread: 9, ads: 0, recoil: 6.5, range: 600, speed: .88, sight: 'x8', model: 'sniper', price: 600, desc: 'One headshot, one kill. Body shots never one-shot.', hsKill: true, bodyCap: 85 },
   burst:    { name: 'Burst Rifle',   slot: 'primary', icon: '🔫', dmg: 24, hs: 1.7, rpm: 800, mag: 24, reload: 2.1, spread: 2.6, ads: .3, recoil: .9, range: 160, burst: 3, burstDelay: .32, speed: .95, sight: 'iron', model: 'rifle', price: 400, desc: '3-round bursts, deadly accurate.' },
   dmr:      { name: 'Marksman Rifle',slot: 'primary', icon: '🎯', dmg: 42, hs: 1.9, rpm: 260, mag: 12, reload: 2.3, spread: 3.5, ads: .15, recoil: 2.2, range: 260, speed: .92, sight: 'x2', model: 'dmr', price: 500, desc: 'Semi-auto precision at range.' },
   lmg:      { name: 'Minigun',       slot: 'primary', icon: '🌀', dmg: 13, hs: 1.4, rpm: 1150, mag: 120, reload: 4.2, spread: 4.5, ads: 2.2, recoil: .45, range: 110, auto: true, spinUp: .45, speed: .8, sight: 'iron', model: 'minigun', price: 900, desc: 'Spins up, then never stops.' },
@@ -65,6 +65,7 @@ export const ATTACH = {
   iron:   { slot: 'optic', name: 'Iron Sights', icon: '⚪', zoom: 1.25, price: 0 },
   reddot: { slot: 'optic', name: 'Red Dot',     icon: '🔴', zoom: 1.4,  price: 150, desc: 'Clean dot, slight zoom.' },
   holo:   { slot: 'optic', name: 'Holographic', icon: '⭕', zoom: 1.55, price: 200, desc: 'Ring reticle, fast target pickup.' },
+  classic:{ slot: 'optic', name: 'Classic Holo', icon: '⬛', zoom: 1.55, price: 0, desc: 'The original holo sight built right onto the gun. Free for everyone.' },
   x2:     { slot: 'optic', name: '2× Scope',    icon: '🔭', zoom: 2.1,  price: 300, desc: 'Medium range zoom.' },
   x4:     { slot: 'optic', name: '4× Scope',    icon: '🔭', zoom: 3.8,  price: 450, scope: true, desc: 'Long range scope.' },
   x8:     { slot: 'optic', name: '8× Sniper Scope', icon: '🎯', zoom: 7,  price: 600, scope: true, desc: 'Maximum zoom.' },
@@ -114,6 +115,35 @@ export const CAMOS = {
   aurora:  { name: 'Aurora',     price: -1, bp: true, tex: 'aurora' },
   dragon:  { name: 'Dragon Scale',price: -1, bp: true, tex: 'scales', a: 0xb01822, b: 0xffc13a },
   void:    { name: 'Void',       price: -1, bp: true, color: 0x14081f, metal: .4, rough: .2, emissive: 0x7a2aff },
+  // ✨ ANIMATED (Battle Pass) — they move in game
+  plasma:  { name: 'Plasma Flow',  price: -1, bp: true, anim: 'flow',    tex: 'plasma' },
+  prism:   { name: 'Prism',        price: -1, bp: true, anim: 'rainbow', tex: 'prism' },
+  matrix:  { name: 'Digital Rain', price: -1, bp: true, anim: 'rain',    tex: 'code' },
+  storm:   { name: 'Thunderstorm', price: -1, bp: true, anim: 'pulse',   tex: 'circuit' },
+  inferno: { name: 'Inferno',      price: -1, bp: true, anim: 'lava',    tex: 'lava' },
+  nebula:  { name: 'Nebula',       price: -1, bp: true, anim: 'drift',   tex: 'stars' },
+  // 🛒 SET-ONLY animated skins (Item Shop sets)
+  biohazard: { name: 'Biohazard',     price: -1, set: 'toxic',   anim: 'flow',    tex: 'bio',     glow: 0x6aff2a },
+  cyberwave: { name: 'Cyber Wave',    price: -1, set: 'cyber',   anim: 'rain',    tex: 'hexgrid', glow: 0xff2ad4 },
+  hellfire:  { name: 'Hellfire',      price: -1, set: 'inferno', anim: 'lava',    tex: 'lava' },
+  icecrystal:{ name: 'Ice Crystal',   price: -1, set: 'frost',   anim: 'shimmer', tex: 'ice',     glow: 0x8fe8ff },
+  voidrift:  { name: 'Void Rift',     price: -1, set: 'void',    anim: 'drift',   tex: 'stars',   glow: 0x9a3aff },
+  golddragon:{ name: 'Golden Dragon', price: -1, set: 'dragon',  anim: 'rainbow', tex: 'scales2' },
+  neonstrike:{ name: 'Neon Strike',   price: -1, set: 'neon',    anim: 'scan',    tex: 'cyber',   glow: 0xd4ff2a },
+  solarflare:{ name: 'Solar Flare',   price: -1, set: 'solar',   anim: 'lava',    tex: 'solar',   glow: 0xff7a1a },
+  shadowsmoke:{ name: 'Shadow Reaper',price: -1, set: 'reaper',  anim: 'smoke',   tex: 'smoke',   glow: 0x8a3aff },
+};
+// 🛒 ITEM SHOP SETS — an animated gun skin + a matching animated avatar, only sold together
+export const SETS = {
+  toxic:   { name: 'Toxic Hazard',  price: 3500, items: ['c:biohazard', 's:outfit_hazmat'],     colors: ['#2a5a0a', '#8dff3a'], desc: 'Bubbling bio-green skin + hazmat suit with a glowing visor.' },
+  cyber:   { name: 'Cyber Pulse',   price: 4000, items: ['c:cyberwave', 's:outfit_cybersuit'],  colors: ['#3a0a4a', '#ff2ad4'], desc: 'Scrolling neon grid skin + cyber suit with pulsing lights.' },
+  inferno: { name: 'Inferno Lord',  price: 4500, items: ['c:hellfire', 's:outfit_infernolord'], colors: ['#4a0a00', '#ff6a1a'], desc: 'Burning hellfire skin + lava armour with flickering flames.' },
+  frost:   { name: 'Frost Emperor', price: 5000, items: ['c:icecrystal', 's:outfit_frostlord'], colors: ['#0a2a4a', '#8fe8ff'], desc: 'Shimmering ice skin + ice armour with frost spikes.' },
+  void:    { name: 'Void Walker',   price: 5500, items: ['c:voidrift', 's:outfit_voidwalker'],  colors: ['#12062a', '#9a3aff'], desc: 'Swirling dark-rift skin + hooded void walker with glowing orbs.' },
+  dragon:  { name: 'Golden Dragon', price: 6000, items: ['c:golddragon', 's:outfit_golddragon'], colors: ['#4a2a00', '#ffd400'], desc: 'Rainbow-shimmering gold scales + dragon armour with horns and wings.' },
+  neon:    { name: 'Neon Strike',   price: 3500, items: ['c:neonstrike', 's:outfit_neonstrike'], colors: ['#1a2a06', '#d4ff2a'], desc: 'Scrolling acid-green circuits on your gun + a dark suit with pulsing neon lines.' },
+  solar:   { name: 'Solar Flare',   price: 4000, items: ['c:solarflare', 's:outfit_solar'],      colors: ['#4a1a00', '#ffb020'], desc: 'A burning sun swirling on your gun + a glowing solar mech suit.' },
+  reaper:  { name: 'Shadow Reaper', price: 5000, items: ['c:shadowsmoke', 's:outfit_reaper'],    colors: ['#0e0a14', '#a04dff'], desc: 'Drifting purple smoke on your gun + a hooded reaper with glowing eyes.' },
 };
 
 // ---------- MODES ----------
@@ -123,6 +153,10 @@ export const MODES = {
   gungame: { name: 'Gun Game', icon: '🔄', desc: 'Every kill gives you a new weapon. First to 25 kills wins. Knife kills set people back!', teams: false, time: 600, limit: 25, max: 8, respawn: 2.5 },
   duel:    { name: 'Duels', icon: '⚔️', desc: '1v1 or 2v2 rounds. No respawns in a round. First to 5 rounds.', teams: true, rounds: 5, max: 4, respawn: 0 },
   br:      { name: 'Battle Royale', icon: '🪂', desc: 'Drop in, loot guns, outrun the storm. Last one standing wins.', teams: false, br: true, squad: 1, max: 20, respawn: 0 },
+  snipers: { name: 'Sniper Showdown', icon: '🎯', desc: 'Snipers and knives only. One headshot, one kill. First to 20.', teams: false, time: 360, limit: 20, max: 8, respawn: 3, snipers: true, tag: 'NEW' },
+  hardpoint:{ name: 'Hardpoint', icon: '🚩', desc: 'Hold the zone to score. It moves every minute. First team to 150 wins.', teams: true, time: 600, limit: 150, max: 10, respawn: 3, hardpoint: true, tag: 'NEW' },
+  kc:      { name: 'Kill Confirmed', icon: '🏷️', desc: 'Kills drop dog tags. Grab enemy tags to score, grab your own team\'s to deny. First to 40.', teams: true, time: 480, limit: 40, max: 10, respawn: 3, kc: true, tag: 'NEW' },
+  practice:{ name: 'Practice', icon: '🎯', desc: 'Try any gun with any attachments on moving targets that never shoot back. Leave whenever you want.', teams: false, time: 900, limit: 9999, max: 6, respawn: 1, practice: true, hidden: true },
   br2:     { name: 'Battle Royale Duos', icon: '👥', desc: 'Battle Royale in teams of two. Last team standing wins.', teams: false, br: true, squad: 2, max: 20, respawn: 0 },
 };
 
@@ -167,10 +201,11 @@ export const GUN_GAME_SIGHTS = { sniper: 'x8', dmr: 'x2', ar: 'reddot', burst: '
 export const BOT_DIFF = {
   // react: ms before the first shot • aim: how far off (in world units at the target) the first shot is • track: how fast they follow you
   // hs: headshot chance • strafe: dodge movement • dodge: chance to dash/jump away when shot at • sight: how far they can spot you
-  easy:   { label: 'Easy',   react: 600, aim: 2.4, track: 3.5, xp: .5,  hs: .06, strafe: .55, dodge: .12, sight: 1 },
-  normal: { label: 'Normal', react: 360, aim: 1.4, track: 6,   xp: 1,   hs: .2,  strafe: .85, dodge: .35, sight: 1.25 },
-  hard:   { label: 'Hard',   react: 230, aim: .8,  track: 9,   xp: 1.5, hs: .34, strafe: 1.05, dodge: .6, sight: 1.5 },
-  insane: { label: 'Insane', react: 140, aim: .45, track: 13,  xp: 2,   hs: .5,  strafe: 1.2, dodge: .85, sight: 1.8 },
+  // dmg: how hard their bullets hit (1 = same as you)
+  easy:   { label: 'Easy',   react: 900, aim: 3.6, track: 2.6, xp: .5,  hs: .03, strafe: .45, dodge: .06, sight: .85, dmg: .55, wobble: 1.5, burstOn: .55, burstOff: .9 },
+  normal: { label: 'Normal', react: 560, aim: 2.4, track: 4.2, xp: 1,   hs: .1,  strafe: .7,  dodge: .2,  sight: 1.05, dmg: .75, wobble: .9, burstOn: .9, burstOff: .55 },
+  hard:   { label: 'Hard',   react: 300, aim: 1.1, track: 7.5, xp: 1.5, hs: .25, strafe: 1,   dodge: .5,  sight: 1.35, dmg: .9, wobble: .4, burstOn: 1.6, burstOff: .35 },
+  insane: { label: 'Insane', react: 150, aim: .5,  track: 12,  xp: 2,   hs: .45, strafe: 1.2, dodge: .85, sight: 1.7, dmg: 1 },
 };
 export const BOT_NAMES = ['Viper', 'Ghost', 'Rogue', 'Blitz', 'Nova', 'Echo', 'Havoc', 'Raven', 'Jinx', 'Talon', 'Kodiak', 'Pyro', 'Zero', 'Atlas', 'Onyx', 'Sable', 'Falcon', 'Ember', 'Frost', 'Wraith', 'Bolt', 'Cobra', 'Drift', 'Fang', 'Hex', 'Lynx', 'Nyx', 'Orbit', 'Quill', 'Rook'];
 
@@ -233,7 +268,13 @@ export const COSMETICS = {
   emote_sit:     { kind:'emote', name:'Sit',          icon:'🪑', price:150 },
   emote_bow:     { kind:'emote', name:'Bow',          icon:'🙇', price:150 },
   emote_laugh:   { kind:'emote', name:'Laugh',        icon:'😂', price:200 },
-  emote_dance:   { kind:'emote', name:'Dance',        icon:'🕺', price:250 },
+  emote_groove:  { kind:'emote', name:'Groove',       icon:'🕺', price:0 },
+  emote_dance:   { kind:'emote', name:'Party Dance',  icon:'🕺', price:250 },
+  emote_hype:    { kind:'emote', name:'Hype',         icon:'🔥', price:400 },
+  emote_wiggle:  { kind:'emote', name:'Wiggle',       icon:'🌊', price:500 },
+  emote_runman:  { kind:'emote', name:'Running Man',  icon:'🏃', price:600 },
+  emote_disco:   { kind:'emote', name:'Disco Point',  icon:'🪩', price:700 },
+  emote_twist:   { kind:'emote', name:'Twist',        icon:'🌀', price:800 },
   emote_flex:    { kind:'emote', name:'Flex',         icon:'💪', price:300 },
   emote_spin:    { kind:'emote', name:'Spin',         icon:'🌀', price:300 },
 
@@ -253,6 +294,20 @@ export const COSMETICS = {
   outfit_sand:     { kind:'outfit', name:'Sand Raider',   icon:'🐪', price:-1, bp:true, shirt:0xe0c48a, pants:0xa8874e, skin:0x8d5524, extra:'scarf', ex:0x2a6ab8 },
   outfit_yeti:     { kind:'outfit', name:'Yeti',          icon:'🦍', price:-1, bp:true, shirt:0xf4f8ff, pants:0xdfe8f2, skin:0x9ab8d0, extra:'fur', ex:0xffffff },
   outfit_lava:     { kind:'outfit', name:'Magma Walker',  icon:'🌋', price:-1, bp:true, shirt:0x1e1412, pants:0x1e1412, skin:0x3a2a26, extra:'neon', ex:0xff6a1a },
+  outfit_astro:    { kind:'outfit', name:'Astronaut',     icon:'🧑‍🚀', price:-1, bp:true, shirt:0xeef2f6, pants:0xdfe4ea, skin:0xffdbac, extra:'astro', ex:0xffb020 },
+  outfit_pharaoh:  { kind:'outfit', name:'Pharaoh',       icon:'🏺', price:-1, bp:true, shirt:0xf0e6c8, pants:0x2a4a9a, skin:0x8d5524, extra:'pharaoh', ex:0xffc83a },
+  outfit_mecha:    { kind:'outfit', name:'Mecha Unit',    icon:'🤖', price:-1, bp:true, shirt:0x4a525e, pants:0x2a3038, skin:0x9aa4b0, extra:'mecha', ex:0xff3d5a, metal:true },
+  outfit_phantom:  { kind:'outfit', name:'Neon Phantom',  icon:'👻', price:-1, bp:true, shirt:0x0c0c18, pants:0x0c0c18, skin:0x1a1a2a, extra:'phantom', ex:0x3ee8ff, pulse:true },
+  // 🛒 SET-ONLY animated avatars (glow = colour of the lights, anim = how they move)
+  outfit_hazmat:      { kind:'outfit', name:'Hazmat',        icon:'☣️', price:-1, set:'toxic',   shirt:0xe8d020, pants:0xc8b010, skin:0x9aa4b0, extra:'hazmat', ex:0x6aff2a, anim:'pulse' },
+  outfit_cybersuit:   { kind:'outfit', name:'Cyber Suit',    icon:'💜', price:-1, set:'cyber',   shirt:0x1a1024, pants:0x1a1024, skin:0x2a2a3a, extra:'glowsuit', ex:0xff2ad4, anim:'rainbowish' },
+  outfit_infernolord: { kind:'outfit', name:'Inferno Lord',  icon:'🔥', price:-1, set:'inferno', shirt:0x2a0c06, pants:0x1a0804, skin:0x3a1a10, extra:'inferno', ex:0xff6a1a, anim:'flicker' },
+  outfit_frostlord:   { kind:'outfit', name:'Frost Emperor', icon:'❄️', price:-1, set:'frost',   shirt:0xcfeeff, pants:0x3a6aa8, skin:0xe8f8ff, extra:'frostlord', ex:0x8fe8ff, anim:'pulse', metal:true },
+  outfit_voidwalker:  { kind:'outfit', name:'Void Walker',   icon:'🌌', price:-1, set:'void',    shirt:0x0c0618, pants:0x0c0618, skin:0x1a1028, extra:'voidwalker', ex:0x9a3aff, anim:'pulse' },
+  outfit_golddragon:  { kind:'outfit', name:'Golden Dragon', icon:'🐉', price:-1, set:'dragon',  shirt:0xd8a020, pants:0x8a1a1a, skin:0xc89a4a, extra:'dragon', ex:0xffd400, anim:'rainbow', metal:true },
+  outfit_neonstrike:{ kind:'outfit', name:'Neon Strike',    icon:'🕶️', price:-1, set:'neon',   shirt:0x0e1406, pants:0x0a0e04, skin:0x1a2410, extra:'phantom', ex:0xd4ff2a, pulse:true },
+  outfit_solar:    { kind:'outfit', name:'Solar Flare',    icon:'☀️', price:-1, set:'solar',  shirt:0x3a2418, pants:0x2a1a12, skin:0x8a5a3a, extra:'mecha', ex:0xff8a1a, pulse:true, metal:true },
+  outfit_reaper:   { kind:'outfit', name:'Shadow Reaper',  icon:'💀', price:-1, set:'reaper', shirt:0x0e0a14, pants:0x0e0a14, skin:0x1a1424, extra:'reaper', ex:0xa04dff, pulse:true },
   outfit_frostking:{ kind:'outfit', name:'Frost King',    icon:'❄️', price:-1, bp:true, shirt:0x9ad8ff, pants:0x3a6aa8, skin:0xd8f2ff, extra:'cape', ex:0xe8f8ff, metal:true },
   emote_salute:    { kind:'emote', name:'Salute',        icon:'🫡', price:-1, bp:true },
   emote_shiver:    { kind:'emote', name:'Brrr!',         icon:'🥶', price:-1, bp:true },
@@ -271,19 +326,19 @@ export const COSMETICS = {
 // Each tier needs `tierXp`. Free rewards are for everyone with an account, Premium ones need the pass (bought with coins).
 // A reward is 's:cosmetic', 'c:camo' or 'coins:N'. Change these and re-run the SQL to make a new season (bump `season`).
 export const BATTLE_PASS = {
-  season: 1, name: 'Season 1: Four Kingdoms', tiers: 40, tierXp: 500, price: 950,
+  season: 1, name: 'Season 1: Four Kingdoms', tiers: 40, tierXp: 500, price: 3000,
   free: {
     1: 's:emote_salute', 3: 'coins:150', 5: 's:skin_beanie', 7: 'c:snowcamo', 9: 'coins:200', 11: 's:name_frost', 13: 's:emote_shiver',
     15: 'c:sandstorm', 17: 'coins:250', 19: 's:outfit_explorer', 21: 's:emote_jacks', 23: 'coins:250', 25: 'c:autumn', 27: 's:skin_cowboy',
-    29: 'coins:300', 31: 's:name_toxic', 33: 'coins:300', 35: 'c:jungle', 37: 'coins:400', 40: 's:emote_robot',
+    29: 'coins:300', 31: 's:name_toxic', 33: 'coins:300', 35: 'c:jungle', 37: 'c:plasma', 40: 's:emote_robot',
   },
   premium: {
-    1: 's:outfit_ranger', 2: 'coins:100', 3: 's:emote_chicken', 4: 'c:toxic', 5: 'coins:150', 6: 's:skin_antlers', 7: 's:outfit_lumber', 8: 'coins:150',
-    9: 's:emote_pushups', 10: 'c:ice', 11: 'coins:200', 12: 's:skin_headphones', 13: 'coins:200', 14: 's:outfit_sand', 15: 's:emote_guitar',
-    16: 'coins:200', 17: 'c:lava', 18: 's:name_lava', 19: 'coins:250', 20: 's:outfit_yeti', 21: 'coins:250', 22: 's:emote_floss', 23: 'c:aurora',
-    24: 'coins:250', 25: 's:skin_tophat', 26: 'coins:300', 27: 's:outfit_lava', 28: 'coins:300', 29: 's:emote_backflip', 30: 'c:dragon',
-    31: 'coins:300', 32: 'coins:350', 33: 'c:void', 34: 'coins:350', 35: 's:skin_flame', 36: 'coins:400', 37: 's:emote_victory', 38: 'coins:450',
-    39: 'coins:500', 40: 's:outfit_frostking',
+    1: 's:outfit_ranger', 2: 'coins:100', 3: 's:emote_chicken', 4: 'c:toxic', 5: 'coins:150', 6: 's:skin_antlers', 7: 's:outfit_lumber', 8: 'c:prism',
+    9: 's:emote_pushups', 10: 'c:ice', 11: 'coins:200', 12: 's:skin_headphones', 13: 's:outfit_astro', 14: 's:outfit_sand', 15: 's:emote_guitar',
+    16: 'coins:200', 17: 'c:lava', 18: 's:name_lava', 19: 'c:matrix', 20: 's:outfit_yeti', 21: 'coins:250', 22: 's:emote_floss', 23: 'c:aurora',
+    24: 's:outfit_pharaoh', 25: 's:skin_tophat', 26: 'c:storm', 27: 's:outfit_lava', 28: 'coins:300', 29: 's:emote_backflip', 30: 'c:dragon',
+    31: 's:outfit_mecha', 32: 'coins:350', 33: 'c:void', 34: 'c:inferno', 35: 's:skin_flame', 36: 'coins:400', 37: 's:emote_victory', 38: 's:outfit_phantom',
+    39: 'c:nebula', 40: 's:outfit_frostking',
   },
 };
 // list of {tier, track, reward} in order

@@ -83,10 +83,10 @@ export class Entity {
   // hit boxes in world space (head + body), used by bullets
   hitboxes() {
     const p = this.pos, h = this.crouch ? PHYS.crouchHeight : PHYS.height;
-    const headY = this.crouch ? 2.55 : 4.0;
+    const k = this.size || 1, headY = (this.crouch ? 2.55 : 4.0) * k;
     return [
-      { part: 'head', min: new THREE.Vector3(p.x - .72, p.y + headY, p.z - .72), max: new THREE.Vector3(p.x + .72, p.y + h + .05, p.z + .72) },
-      { part: 'body', min: new THREE.Vector3(p.x - 1.15, p.y, p.z - .75), max: new THREE.Vector3(p.x + 1.15, p.y + headY, p.z + .75) },
+      { part: 'head', min: new THREE.Vector3(p.x - .72 * k, p.y + headY, p.z - .72 * k), max: new THREE.Vector3(p.x + .72 * k, p.y + (h + .05) * k, p.z + .72 * k) },
+      { part: 'body', min: new THREE.Vector3(p.x - 1.15 * k, p.y, p.z - .75 * k), max: new THREE.Vector3(p.x + 1.15 * k, p.y + headY, p.z + .75 * k) },
     ];
   }
 }

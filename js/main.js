@@ -1,4 +1,6 @@
 // Entry point: boot, sign-in, main loop.
+import { buildFront } from './frontend.js';
+import { tickCamos } from './guns.js';
 import { G, loadSettings, saveSettings } from './state.js';
 import { initEngine, updateEnvironment, updateParticles } from './engine.js';
 import { initInput, initViewModel, updateCamera, renderViewModel } from './player.js';
@@ -20,6 +22,7 @@ setMatchExit(() => enterLobby());
 net.onPresenceLeave(matchPresenceLeft);
 
 // ---------- buttons ----------
+buildFront();
 const btn = { btnPlay: 'play', btnMulti: 'multi', btnLoadout: 'loadout', btnArmory: 'armory', btnLocker: 'locker', btnPass: 'pass', btnMissions: 'missions', btnProfile: 'profile', btnLeader: 'leader', btnFriends: 'friends', btnSettings: 'settings', btnAdmin: 'admin' };
 for (const [id, panel] of Object.entries(btn)) $(id).onclick = () => openPanel(panel);
 $('panelClose').onclick = () => closePanel();
@@ -59,6 +62,7 @@ const STEP = 1 / 60;
 let acc = 0;
 function loop(t) {
   requestAnimationFrame(loop);
+  tickCamos(Math.min(.05, (t - (loop.lastCamo || t)) / 1000)); loop.lastCamo = t;
   const dt = Math.min(.25, (t - loop.last) / 1000); loop.last = t;
   acc += dt;
   let steps = 0;

@@ -2,7 +2,8 @@
 // It has its own renderer + scene, so it never touches the game world. Drag to spin it.
 import { THREE, mat } from './engine.js';
 import { Avatar } from './avatar.js';
-import { buildGun } from './guns.js';
+import { buildGun, tickCamos } from './guns.js';
+const G_HAS_LOOP = () => !!window.ARENA; // the main game loop already animates skins
 
 let R = null, scene, cam, stage, av = null, gun = null, raf = 0, host = null, ro = null;
 let yaw = .5, spin = true, dragX = null, last = 0, emoteId = null, emoteWait = 0, kind = 'avatar';
@@ -41,6 +42,7 @@ function frame(t) {
     av.animate(dt, false, false);
   }
   if (gun) gun.rotation.x = Math.sin(t / 1400) * .05;
+  if (!G_HAS_LOOP()) tickCamos(dt);
   R.render(scene, cam);
 }
 

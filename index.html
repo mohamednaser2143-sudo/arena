@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Baseplate Arena — FPS</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -40,6 +42,7 @@
 <div id="bigmsg"></div>
 <div id="banner"></div>
 <div id="killBanner"></div>
+<div id="medals"></div>
 <div id="killfeed"></div>
 <div id="chat"><div id="chatLog"></div><input id="chatInput" maxlength="120" placeholder="Say something… (Enter to send, Esc to cancel)" autocomplete="off"></div>
 <div id="emoteWheel"></div>
@@ -67,32 +70,12 @@
 
 <!-- LOBBY HUD -->
 <div id="hubHud">
-  <div class="hubTop">
-    <div class="hubCard">
-      <div class="logo sm">BASEPLATE <span>ARENA</span></div>
-      <div class="hubMeta"><b id="hubName"></b> • <span id="hubOnline">—</span> • <span id="hubNet" class="net">● …</span> • <span id="hubVer" class="muted"></span></div>
-      <div id="hubLevel" class="hubLevel"></div>
-    </div>
-  </div>
-  <div class="hubSide">
-    <button class="sideBtn" id="btnLoadout">🎒<span>Loadout</span></button>
-    <button class="sideBtn" id="btnArmory">🔧<span>Armory</span></button>
-    <button class="sideBtn" id="btnLocker">🎩<span>Locker</span></button>
-    <button class="sideBtn pass" id="btnPass">⭐<span>Battle Pass</span></button>
-    <button class="sideBtn" id="btnMissions">📜<span>Missions</span></button>
-    <button class="sideBtn" id="btnProfile">👤<span>Profile</span></button>
-    <button class="sideBtn" id="btnLeader">🏆<span>Leaders</span></button>
-    <button class="sideBtn" id="btnFriends">🤝<span>Friends</span></button>
-    <button class="sideBtn" id="btnSettings">⚙️<span>Settings</span></button>
-    <button class="sideBtn admin" id="btnAdmin">🛠️<span>Admin</span></button>
-  </div>
-  <div class="hubButtons">
-    <button class="hubBtn solo" id="btnPlay">🤖 PLAY VS BOTS</button>
-    <button class="hubBtn multi" id="btnMulti">🌐 PLAY ONLINE</button>
-  </div>
-  <div class="hubTip">Click the screen to look around • Shoot the dummies to test guns • T chat • X emotes • P camera • Esc to free your mouse</div>
+  <div id="front"></div>
+  <div id="drillPanel"></div>
+  <div id="rangeBar"><button id="rangeBack">MENU <kbd>Esc</kbd></button><span>FIRING RANGE</span><small>Shoot the dummies to test your guns &bull; T chat &bull; X emotes &bull; P camera</small></div>
+  <div style="display:none"><button id="btnPlay"></button><button id="btnMulti"></button></div>
 </div>
-
+<div id="modeSel"></div>
 <div id="menuPanel" class="modal">
   <div class="panel">
     <div class="pHead"><h2 id="panelTitle"></h2><button class="x" id="panelClose">✕</button></div>

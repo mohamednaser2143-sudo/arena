@@ -1,7 +1,12 @@
 // Every lobby menu: Play vs bots, Party, Quick Play, Loadout, Armory, Locker, Missions,
 // Profile, Leaderboards, Friends, Settings, Account and Admin.
+import { DANCES } from './avatar.js';
+import { playMusic, stopMusic } from './audio.js';
+import { gunThumb, lookThumb } from './thumbs.js';
+import { sightSVG, drawScopeView } from './scopes.js';
+import { icon } from './icons.js';
 import { G, saveSettings } from './state.js';
-import { PREVIEW, MODES, WEAPONS, ATTACH, ATTACH_SLOTS, CAMOS, COSMETICS, BOT_DIFF, BOT_NAMES, SLOT_ORDER, canAttach, UPGRADE_COST, MAX_WEAPON_LEVEL, upgradeMult, BATTLE_PASS, bpRewards, bpTier } from './config.js';
+import { PREVIEW, MODES, WEAPONS, ATTACH, ATTACH_SLOTS, CAMOS, COSMETICS, BOT_DIFF, BOT_NAMES, SLOT_ORDER, canAttach, UPGRADE_COST, MAX_WEAPON_LEVEL, upgradeMult, BATTLE_PASS, bpRewards, bpTier, SETS } from './config.js';
 import { MAP_INFO, MAP_KEYS } from './maps.js';
 import { weaponStats } from './entity.js';
 import { startMatch } from './match.js';
@@ -13,7 +18,7 @@ import * as net from './net.js';
 import {
   A, resetPreview, signIn, signUp, signOut, playAsGuest, validName, levelProgress, myLevel, credits, owns, weaponLevel, upgradeCost,
   myLoadout, myGear, saveLoadout, buyItem, upgradeWeapon, myLook, equipCosmetic, getMissions, claimMission, leaderboard, history,
-  myFriends, addFriend, respondFriend, removeFriend, isAdmin, adminFind, adminSetPassword, adminUpdate, adminArena, adminArenaGet, refreshProfile,
+  myFriends, addFriend, respondFriend, removeFriend, isAdmin, adminFind, adminSetPassword, adminUpdate, adminArena, adminArenaGet, adminArenaReset, refreshProfile, buySet,
   bpXp, bpPremium, bpClaimed, bpBuy, bpClaimAll,
 } from './account.js';
 
@@ -44,20 +49,23 @@ export function setMenuHooks(h) {
 export function openPanel(which) {
   G.uiOpen = 'panel'; current = which; if (document.pointerLockElement) document.exitPointerLock();
   unmountPreview();
-  show('menuPanel'); sfx.click(); body().onclick = null; $('menuPanel').classList.toggle('wide', ['loadout', 'armory', 'locker', 'pass'].includes(which));
-  const map = { play: renderPlay, multi: renderMulti, party: renderParty, quick: renderQuick, loadout: renderLoadout, armory: renderArmory, locker: renderLocker, pass: renderPass, missions: renderMissions, profile: renderProfile, leader: renderLeader, friends: renderFriends, settings: renderSettings, account: renderAccount, admin: renderAdmin };
+  show('menuPanel'); sfx.click(); body().onclick = null; $('menuPanel').classList.toggle('wide', ['loadout', 'armory', 'locker', 'pass', 'shop'].includes(which));
+  const map = { play: renderPlay, multi: renderMulti, party: renderParty, quick: renderQuick, loadout: renderLoadout, armory: renderArmory, locker: renderLocker, pass: renderPass, shop: renderShop, missions: renderMissions, profile: renderProfile, leader: renderLeader, friends: renderFriends, settings: renderSettings, account: renderAccount, admin: renderAdmin };
   if (which === 'pass') { renderPass.scroll = null; bpSel = null; }
   (map[which] || renderPlay)();
 }
 export function closePanel() {
   if (current === 'quick' && net.Q.on) net.leaveQueue();
   hide('menuPanel'); if (G.uiOpen === 'panel') G.uiOpen = null; current = null; net.partyEvents.onUpdate = null;
-  unmountPreview(); tryOn = null;
+  unmountPreview(); tryOn = null; stopMusic();
+  hooks.onPanelClosed?.();
 }
 
 // ================= PLAY VS BOTS =================
-let solo = { mode: 'ffa', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4, brSize: 16, build: {} }; // build: per-mode Build / No Build choice
+export const solo = { mode: 'br', map: 'random', diff: 'normal', bots: 5, duel: 1, team: 4, brSize: 16, build: {} }; // build: per-mode Build / No Build choice
 const buildOn = (mode, S) => S[mode] ?? !!MODES[mode]?.br;
+export const soloBuild = (mode = solo.mode) => buildOn(mode, solo.build);
+export function quickPlay(k) { quickMode = k; openPanel('quick'); }
 const mapPicker = (id, cur, votes = null) => `<div class="mapPick" id="${id}">${[['random', '🎲', 'Random'], ...MAP_KEYS.map(k => [k, MAP_INFO[k].icon, MAP_INFO[k].name])].map(([k, ic, n]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${ic}</span>${n}${votes ? `<small> • ${votes[k] || 0}</small>` : ''}</button>`).join('')}</div>`;
 const modePicker = (id, cur) => `<div class="modePick" id="${id}">${Object.entries(MODES).map(([k, m]) => `<button data-v="${k}" class="${cur === k ? 'on' : ''}"><span>${m.icon}</span><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>`;
 function renderPlay() {
@@ -98,10 +106,10 @@ export function botGear(diff) {
   return { look, loadout: { primary, secondary, melee: Math.random() < .5 ? 'knife' : 'katana', utility: 'grenade' }, gear: { [primary]: { att: { optic }, camo: camos[Math.floor(Math.random() * camos.length)], lvl }, [secondary]: { att: {}, camo: 'none', lvl } } };
 }
 function me(team) { return { id: G.myId, name: G.name, team, lvl: myLevel(), look: myLook(), loadout: myLoadout(), gear: myGear() }; }
-function startSolo() {
+export function startSolo() {
   const used = new Set(); let roster;
   if (solo.mode === 'duel') roster = [me('red'), ...botRoster(solo.duel - 1, 'red', solo.diff, used), ...botRoster(solo.duel, 'blue', solo.diff, used)];
-  else if (solo.mode === 'tdm') roster = [me('red'), ...botRoster(solo.team - 1, 'red', solo.diff, used), ...botRoster(solo.team, 'blue', solo.diff, used)];
+  else if (MODES[solo.mode].teams) roster = [me('red'), ...botRoster(solo.team - 1, 'red', solo.diff, used), ...botRoster(solo.team, 'blue', solo.diff, used)];
   else if (MODES[solo.mode].br) {
     roster = [me('ffa'), ...botRoster(solo.brSize - 1, 'ffa', solo.diff, used)];
     if (MODES[solo.mode].squad > 1) roster.forEach((r, i) => { r.team = 't' + (Math.floor(i / 2) + 1); }); // you + a bot buddy, then bot pairs
@@ -220,84 +228,134 @@ async function onQuickGo({ code, host, ids, mode }) {
 // ================= LOADOUT =================
 let editSlot = 'primary';
 function renderLoadout() {
-  title('🎒 Loadout');
-  const lo = myLoadout();
+  title(tr('Loadout'));
+  const lo = myLoadout(), gear = myGear();
   const opts = Object.entries(WEAPONS).filter(([, w]) => w.slot === editSlot && !w.brOnly);
   body().innerHTML = `
-    <div class="loSlots">${SLOT_ORDER.map((s, i) => { const w = WEAPONS[lo[s]]; return `<button class="loSlot ${s === editSlot ? 'on' : ''}" data-s="${s}"><small>${i + 1} • <span>${s.toUpperCase()}</span></small><span>${w.icon}</span><b>${w.name}</b></button>`; }).join('')}</div>
-    <div class="cards">${opts.map(([id, w]) => {
-      const own = owns('w:' + id), eq = lo[editSlot] === id, st = weaponStats(id, myGear()[id]?.att, weaponLevel(id));
-      const bars = w.melee || w.utility ? `<small>${esc(w.desc)}</small>` : `<div class="stat"><i>DMG</i><b style="width:${Math.min(100, st.dmg * (w.pellets || 1) / 1.1)}%"></b></div><div class="stat"><i>RATE</i><b style="width:${Math.min(100, w.rpm / 12)}%"></b></div><div class="stat"><i>RANGE</i><b style="width:${Math.min(100, w.range / 3)}%"></b></div><small>${esc(w.desc)}</small>`;
-      const btn = eq ? '<span class="price owned">EQUIPPED</span>' : own ? `<button class="btn sm" data-eq="${id}">EQUIP</button>` : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(w.price)}</button>`;
-      return `<div class="card wcard ${eq ? 'eq' : ''} ${own ? '' : 'locked'}"><div class="cIco">${w.icon}</div><b>${w.name}${weaponLevel(id) > 1 ? ` ★${weaponLevel(id)}` : ''}</b>${bars}${btn}</div>`;
+    <div class="lo2Slots">${SLOT_ORDER.map((sl, i) => { const id = lo[sl], w = WEAPONS[id]; return `<button class="lo2Slot ${sl === editSlot ? 'on' : ''}" data-s="${sl}"><small>${i + 1} · ${tr(sl.toUpperCase())}</small><div class="lo2Img">${gunThumb(id, gear[id] || {})}</div><b>${esc(tr(w.name))}</b></button>`; }).join('')}</div>
+    <div class="lo2Grid">${opts.map(([id, w]) => {
+      const own = owns('w:' + id), eq = lo[editSlot] === id, lv = weaponLevel(id);
+      const btn = eq ? `<span class="tagOn">${icon('check')} ${tr('EQUIPPED')}</span>` : own ? `<button class="btn sm" data-eq="${id}">${tr('EQUIP')}</button>` : A.guest ? `<span class="price muted">${tr('Account needed')}</span>` : `<button class="btn sm buy" data-buy="${id}">${cr(w.price)}</button>`;
+      return `<div class="wc2 ${eq ? 'eq' : ''} ${own ? '' : 'locked'}">
+        <div class="wc2Img">${gunThumb(id, gear[id] || {})}${own ? '' : `<span class="lockBadge">${icon('lock')}</span>`}</div>
+        <div class="wc2Body"><b>${esc(tr(w.name))}${lv > 1 ? ` <span class="stars">${'★'.repeat(lv)}</span>` : ''}</b>${statBars(id, gear[id]?.att, lv, true)}<small>${esc(tr(w.desc || ''))}</small>
+        <div class="wc2Btns">${btn}${w.melee || w.utility ? '' : `<button class="btn sm ghost" data-try="${id}">${icon('play')} ${tr('TRY')}</button>`}</div></div></div>`;
     }).join('')}</div>
-    <p class="muted small">${A.guest ? '' : `<b class="coins">${cr(credits())}</b> • `}You start with the Assault Rifle, Handgun, Knife and Frag Grenade. Buy everything else with coins from matches.</p>
-    <p class="muted small">Change scopes, attachments, camos and upgrade levels in the 🔧 Armory.</p>`;
+    <p class="muted small">${A.guest ? '' : `<b class="coins">${cr(credits())}</b> · `}${tr('Scopes, attachments, camos and upgrades are in the Armory.')}</p>`;
   body().onclick = async (e) => {
-    const s = e.target.closest('[data-s]'), eq = e.target.closest('[data-eq]'), buy = e.target.closest('[data-buy]');
+    const sl = e.target.closest('[data-s]'), eq = e.target.closest('[data-eq]'), buy = e.target.closest('[data-buy]'), tryb = e.target.closest('[data-try]');
     try {
-      if (s) { editSlot = s.dataset.s; sfx.click(); renderLoadout(); return; }
+      if (sl) { editSlot = sl.dataset.s; sfx.click(); renderLoadout(); return; }
+      if (tryb) return tryGun(tryb.dataset.try, myGear()[tryb.dataset.try] || {});
       if (eq) { const lo2 = { ...myLoadout(), [editSlot]: eq.dataset.eq }; await saveLoadout(lo2, myGear()); sfx.click(); hooks.refreshGear?.(); renderLoadout(); }
       if (buy) { const w = WEAPONS[buy.dataset.buy]; if (!(await ask(buyMsg(w.name, w.price), { yes: '🪙 ' + w.price }))) return; await buyItem('w:' + buy.dataset.buy); sfx.buy(); toast(w.name + ' unlocked!', 'good'); hooks.refreshCard?.(); renderLoadout(); }
     } catch (err) { sfx.deny(); toast(err.message); }
   };
 }
+// stat bars (0-100) — with a "next level" ghost when upgrading
+function statBars(id, att, lvl, compact = false, nextLvl = null) {
+  const W = WEAPONS[id]; if (!W || W.melee || W.utility) return '';
+  const st = weaponStats(id, att || {}, lvl), nx = nextLvl ? weaponStats(id, att || {}, nextLvl) : null;
+  const rows = [
+    ['DAMAGE', s => Math.min(100, s.dmg * (W.pellets || 1) / 1.1)], ['FIRE RATE', () => Math.min(100, W.rpm / 10)],
+    ['RANGE', s => Math.min(100, Math.sqrt(s.range / 600) * 100)], ['CONTROL', s => Math.max(5, Math.min(100, 100 - s.recoil * 13))],
+    ['MOBILITY', () => Math.min(100, (W.speed || 1) * 95)], ['MAGAZINE', s => Math.min(100, s.mag / 1.2)],
+  ];
+  return `<div class="sb2 ${compact ? 'compact' : ''}">${(compact ? rows.slice(0, 4) : rows).map(([n, f]) => { const v = f(st), v2 = nx ? f(nx) : v; return `<div class="sbRow"><i>${tr(n)}</i><span><b style="width:${v}%"></b>${v2 > v + .5 ? `<em style="left:${v}%;width:${v2 - v}%"></em>` : ''}</span></div>`; }).join('')}</div>`;
+}
+// TRY IT: a practice match with this exact gun (works before you buy it)
+export function tryGun(id, g = {}) {
+  const W = WEAPONS[id]; if (!W) return;
+  const lo = { ...myLoadout() }; if (W.slot && lo[W.slot] !== undefined) lo[W.slot] = id; else lo.primary = id;
+  const gear = { ...myGear(), [id]: { att: { ...(g.att || {}) }, camo: g.camo || 'none', lvl: weaponLevel(id) } };
+  const used = new Set();
+  const roster = [{ ...me('ffa'), loadout: lo, gear }, ...botRoster(5, 'ffa', 'easy', used)];
+  closePanel(); net.leaveHub(); sfx.click();
+  startMatch({ online: false, roster, mode: 'practice', map: 'warehouse', build: false });
+  setTimeout(() => toast(tr('Practice: the targets never shoot back. Press Leave when you are done.')), 1500);
+}
 
 // ================= ARMORY: attachments, camos, upgrades =================
-let armW = 'ar';
+let armW = 'ar', armTab = 'upgrade', armOptic = null;
 function renderArmory() {
-  title('🔧 Armory');
+  title(tr('Armory'));
   const guns = Object.entries(WEAPONS).filter(([, w]) => !w.utility && !w.brOnly);
   if (!WEAPONS[armW]) armW = 'ar';
-  const W = WEAPONS[armW], gear = myGear(), g = gear[armW], lvl = weaponLevel(armW), own = owns('w:' + armW);
-  const st = weaponStats(armW, g.att, lvl), next = lvl < MAX_WEAPON_LEVEL ? upgradeMult(lvl + 1) : null;
-  body().innerHTML = `
-    <div class="armTop"><div class="gunList">${guns.map(([id, w]) => `<button class="${id === armW ? 'on' : ''} ${owns('w:' + id) ? '' : 'locked'}" data-w="${id}">${w.icon} ${w.name}${weaponLevel(id) > 1 ? ` ★${weaponLevel(id)}` : ''}</button>`).join('')}</div>
-    <div class="armMain">
-      <h3>${W.icon} ${W.name} ${'★'.repeat(lvl)} ${own ? '' : '<span class="muted">(locked — unlock in Loadout)</span>'}</h3>
-      <div class="pvBox gunPv" id="pvBox"><span class="pvHint">Drag to spin</span></div>
-      ${W.melee ? '' : `<div class="statRow"><span>Damage <b>${st.dmg.toFixed(0)}${W.pellets ? '×' + W.pellets : ''}</b></span><span>Fire rate <b>${W.rpm}</b></span><span>Mag <b>${st.mag}</b></span><span>Reload <b>${st.reload.toFixed(2)}s</b></span><span>Recoil <b>${st.recoil.toFixed(2)}</b></span><span>Range <b>${st.range.toFixed(0)}</b></span></div>`}
-      <div class="lbl">UPGRADE LEVEL ${lvl}/${MAX_WEAPON_LEVEL} <span class="muted">— each level: +5% damage, −6% recoil, −5% reload</span></div>
-      <div class="pips big">${Array.from({ length: MAX_WEAPON_LEVEL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>
-      ${lvl < MAX_WEAPON_LEVEL ? (A.guest ? '<p class="muted small">Upgrades need an account.</p>' : own ? `<button class="btn buy" id="upBtn">⬆ Upgrade to ★${lvl + 1} — ${cr(UPGRADE_COST[lvl])}</button>` : '') : '<span class="price owned">MAX LEVEL</span>'}
-      ${W.melee ? '' : ATTACH_SLOTS.map(slot => { const list = Object.entries(ATTACH).filter(([id, a]) => a.slot === slot && canAttach(armW, id)); if (!list.length) return ''; const cur = g.att[slot] || (slot === 'optic' ? W.sight : null);
-        return `<div class="lbl">${slot === 'optic' ? '🔭 OPTIC / SCOPE' : slot === 'barrel' ? '🔩 BARREL' : slot === 'mag' ? '📦 MAGAZINE' : '✊ UNDERBARREL'}</div><div class="attRow">${slot !== 'optic' ? `<button class="att ${!cur ? 'on' : ''}" data-slot="${slot}" data-a="">None</button>` : ''}${list.map(([id, a]) => { const o = owns('a:' + id); return `<button class="att ${cur === id ? 'on' : ''} ${o ? '' : 'locked'}" data-slot="${slot}" data-a="${id}" title="${esc(a.desc || '')}">${a.icon} ${a.name}${o ? '' : ` <small>${cr(a.price)}</small>`}</button>`; }).join('')}</div>`; }).join('')}
-      <div class="lbl">🎨 CAMO</div>
-      <div class="attRow">${Object.entries(CAMOS).map(([id, c]) => { const o = owns('c:' + id); return `<button class="att camo ${g.camo === id ? 'on' : ''} ${o ? '' : 'locked'}" data-camo="${id}"><i class="sw" style="background:${swatch(c)}"></i>${c.name}${o ? '' : c.bp ? ` <small>⭐</small>` : ` <small>${cr(c.price)}</small>`}</button>`; }).join('')}</div>
+  const W = WEAPONS[armW], gear = myGear(), g = gear[armW] || { att: {}, camo: 'none' }, lvl = weaponLevel(armW), own = owns('w:' + armW);
+  if (W.melee && armTab !== 'camo' && armTab !== 'upgrade') armTab = 'upgrade';
+  const curOptic = g.att?.optic || W.sight || 'iron', optics = Object.entries(ATTACH).filter(([id, a]) => a.slot === 'optic' && canAttach(armW, id));
+  if (!armOptic || !optics.some(([id]) => id === armOptic)) armOptic = curOptic;
+  const tabs = [['upgrade', 'upgrade', 'UPGRADE'], ...(W.melee ? [] : [['optic', 'scope', 'OPTIC'], ['att', 'bolt', 'ATTACHMENTS']]), ['camo', 'pass', 'CAMO']];
+  let tabBody = '';
+  if (armTab === 'upgrade') {
+    tabBody = `<div class="upg"><div class="pips big">${Array.from({ length: MAX_WEAPON_LEVEL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>
+      <p class="muted">${tr('Each level: +5% damage, −6% recoil, −5% reload time.')}</p>
+      ${lvl < MAX_WEAPON_LEVEL ? (A.guest ? `<p class="muted small">${tr('Upgrades need an account.')}</p>` : own ? `<button class="btn buy big" id="upBtn">${icon('upgrade')} ${tr('Upgrade to')} ★${lvl + 1} — ${cr(UPGRADE_COST[lvl])}</button>` : `<p class="muted small">${tr('Unlock the gun first.')}</p>`) : `<span class="tagOn">${icon('check')} ${tr('MAX LEVEL')}</span>`}</div>`;
+  } else if (armTab === 'optic') {
+    const a = ATTACH[armOptic], o = owns('a:' + armOptic) || !a.price;
+    tabBody = `<div class="opt2"><div class="opt2List">${optics.map(([id, at]) => { const ow = owns('a:' + id) || !at.price; return `<button class="opt2Card ${id === armOptic ? 'sel' : ''} ${id === curOptic ? 'eq' : ''} ${ow ? '' : 'locked'}" data-optic="${id}"><span class="ret">${id === 'iron' ? icon('target') : sightIcon(id)}</span><b>${esc(tr(at.name))}</b><small>×${at.zoom}${id === curOptic ? ' · ' + tr('EQUIPPED') : ow ? '' : ' · ' + cr(at.price)}</small></button>`; }).join('')}</div>
+      <div class="opt2View"><canvas id="scopeCv" width="460" height="270"></canvas><div class="opt2Info"><div><b>${esc(tr(a.name))}</b><small>${esc(tr(a.desc || (armOptic === 'iron' ? 'Basic sights. Small zoom.' : '')))} ${a.scope ? tr('Full scope: hold right click to look through it.') : armOptic === 'iron' ? '' : tr('See-through sight: the reticle shows while you aim.')}</small></div>
+      ${armOptic === curOptic ? `<span class="tagOn">${icon('check')} ${tr('EQUIPPED')}</span>` : o ? `<button class="btn" data-slot="optic" data-a="${armOptic}">${tr('EQUIP')}</button>` : A.guest ? '' : `<button class="btn buy" data-slot="optic" data-a="${armOptic}">${tr('BUY')} ${cr(a.price)}</button>`}</div></div></div>`;
+  } else if (armTab === 'att') {
+    tabBody = ATTACH_SLOTS.filter(sl => sl !== 'optic').map(slot => { const list = Object.entries(ATTACH).filter(([id, a]) => a.slot === slot && canAttach(armW, id)); if (!list.length) return ''; const cur = g.att?.[slot] || null;
+      return `<div class="lbl">${tr(slot === 'barrel' ? 'BARREL' : slot === 'mag' ? 'MAGAZINE' : 'UNDERBARREL')}</div><div class="att2Row"><button class="att2 ${!cur ? 'eq' : ''}" data-slot="${slot}" data-a=""><b>${tr('None')}</b><small>${tr('Standard')}</small></button>${list.map(([id, a]) => { const ow = owns('a:' + id); return `<button class="att2 ${cur === id ? 'eq' : ''} ${ow ? '' : 'locked'}" data-slot="${slot}" data-a="${id}"><b>${esc(tr(a.name))}</b><small>${esc(tr(a.desc || ''))}</small>${ow ? '' : `<em>${cr(a.price)}</em>`}</button>`; }).join('')}</div>`; }).join('');
+  } else {
+    tabBody = `<div class="camo2">${Object.entries(CAMOS).map(([id, c]) => { const ow = owns('c:' + id); return `<button class="camo2Card ${g.camo === id ? 'eq' : ''} ${ow ? '' : 'locked'}" data-camo="${id}"><i class="${c.anim ? 'animSw' : ''}" style="background:${swatch(c)}">${c.anim ? '<em>ANIMATED</em>' : ''}</i><b>${esc(tr(c.name))}</b>${ow ? '' : c.set ? '<small>🛒 Set</small>' : c.bp ? '<small>⭐ Pass</small>' : `<small>${cr(c.price)}</small>`}</button>`; }).join('')}</div>`;
+  }
+  body().innerHTML = `<div class="ar2">
+    <div class="ar2List">${guns.map(([id, w]) => `<button class="ar2Gun ${id === armW ? 'on' : ''} ${owns('w:' + id) ? '' : 'locked'}" data-w="${id}"><div class="ar2Img">${gunThumb(id, gear[id] || {})}</div><b>${esc(tr(w.name))}</b>${weaponLevel(id) > 1 ? `<span class="stars">${'★'.repeat(weaponLevel(id))}</span>` : ''}${owns('w:' + id) ? '' : `<span class="lockBadge">${icon('lock')}</span>`}</button>`).join('')}</div>
+    <div class="ar2Main">
+      <div class="ar2Head"><div><small>${tr((W.slot || '').toUpperCase())}</small><h3>${esc(tr(W.name))}</h3><span class="stars big">${'★'.repeat(lvl)}<i>${'★'.repeat(MAX_WEAPON_LEVEL - lvl)}</i></span></div>
+        <div class="row">${own ? '' : A.guest ? '' : `<button class="btn buy" id="armBuy">${tr('UNLOCK')} ${cr(W.price)}</button>`}${W.utility ? '' : `<button class="btn tryBtn" id="armTry">${icon('play')} ${tr('TRY IT')}</button>`}</div></div>
+      <div class="ar2Top"><div class="pvBox gunPv" id="pvBox"><span class="pvHint">${tr('Drag to spin')}</span></div>${statBars(armW, g.att, lvl, false, armTab === 'upgrade' && lvl < MAX_WEAPON_LEVEL ? lvl + 1 : null)}</div>
+      <div class="ar2Tabs">${tabs.map(([k, ic, n]) => `<button class="${armTab === k ? 'on' : ''}" data-tab="${k}">${icon(ic)}${tr(n)}</button>`).join('')}</div>
+      <div class="ar2Body">${tabBody}</div>
     </div></div>`;
-  mountPreview($('pvBox')); showGun(armW, g);
+  mountPreview($('pvBox')); showGun(armW, armTab === 'optic' ? { ...g, att: { ...g.att, optic: armOptic } } : g);
+  if ($('scopeCv')) drawScopeView($('scopeCv'), armOptic);
   body().onclick = async (e) => {
-    const w = e.target.closest('[data-w]'), at = e.target.closest('[data-slot]'), cm = e.target.closest('[data-camo]'), up = e.target.closest('#upBtn');
+    const w = e.target.closest('[data-w]'), at = e.target.closest('[data-slot]'), cm = e.target.closest('[data-camo]'), up = e.target.closest('#upBtn'), tb = e.target.closest('[data-tab]'), op = e.target.closest('[data-optic]');
     try {
-      if (w) { armW = w.dataset.w; sfx.click(); renderArmory(); return; }
-      if (up) { await upgradeWeapon(armW); sfx.buy(); toast(`${W.name} upgraded to ★${weaponLevel(armW)}!`, 'good'); }
+      if (w) { armW = w.dataset.w; armOptic = null; sfx.click(); renderArmory(); return; }
+      if (tb) { armTab = tb.dataset.tab; sfx.click(); renderArmory(); return; }
+      if (op) { armOptic = op.dataset.optic; sfx.click(); renderArmory(); return; }
+      if (e.target.closest('#armTry')) return tryGun(armW, armTab === 'optic' ? { ...g, att: { ...g.att, optic: armOptic } } : g);
+      if (e.target.closest('#armBuy')) { if (!(await ask(buyMsg(W.name, W.price), { yes: '🪙 ' + W.price }))) return; await buyItem('w:' + armW); sfx.buy(); toast(W.name + ' unlocked!', 'good'); hooks.refreshCard?.(); renderArmory(); return; }
+      if (up) { await upgradeWeapon(armW); sfx.buy(); toast(`${W.name} ★${weaponLevel(armW)}!`, 'good'); }
       if (at) {
         const id = at.dataset.a, slot = at.dataset.slot;
-        if (id && !owns('a:' + id)) { if (A.guest) return toast('Attachments need an account'); showGun(armW, { ...g, att: { ...g.att, [slot]: id } }); if (!(await ask(buyMsg(ATTACH[id].name, ATTACH[id].price, true), { yes: '🪙 ' + ATTACH[id].price }))) { showGun(armW, g); return; } await buyItem('a:' + id); sfx.buy(); }
-        const gear2 = myGear(); gear2[armW].att = { ...gear2[armW].att }; if (id) gear2[armW].att[slot] = id; else delete gear2[armW].att[slot];
+        if (id && !owns('a:' + id) && ATTACH[id].price) { if (A.guest) return toast('Attachments need an account'); if (!(await ask(buyMsg(ATTACH[id].name, ATTACH[id].price, true), { yes: '🪙 ' + ATTACH[id].price }))) return; await buyItem('a:' + id); sfx.buy(); }
+        const gear2 = myGear(); gear2[armW] = { ...(gear2[armW] || {}), att: { ...(gear2[armW]?.att || {}) } }; if (id) gear2[armW].att[slot] = id; else delete gear2[armW].att[slot];
         await saveLoadout(myLoadout(), gear2); sfx.click();
       }
       if (cm) {
         const id = cm.dataset.camo;
+        if (!owns('c:' + id) && CAMOS[id].set) { showGun(armW, { ...g, camo: id }); toast(`${tr('Part of the')} ${SETS[CAMOS[id].set].name} ${tr('set — see the Shop')}`); return; }
         if (!owns('c:' + id) && CAMOS[id].bp) { showGun(armW, { ...g, camo: id }); const r = BP_TIER_OF['c:' + id]; toast(tr('⭐ Battle Pass reward') + (r ? ` — ${r.track === 'premium' ? 'Premium' : 'Free'} ${tr('tier')} ${r.tier}` : '')); return; }
         if (!owns('c:' + id)) { if (A.guest) return toast('Camos need an account'); showGun(armW, { ...g, camo: id }); if (!(await ask(buyMsg(CAMOS[id].name, CAMOS[id].price, true), { yes: '🪙 ' + CAMOS[id].price }))) { showGun(armW, g); return; } await buyItem('c:' + id); sfx.buy(); }
-        const gear2 = myGear(); gear2[armW].camo = id; await saveLoadout(myLoadout(), gear2); sfx.click();
+        const gear2 = myGear(); gear2[armW] = { ...(gear2[armW] || {}), camo: id }; await saveLoadout(myLoadout(), gear2); sfx.click();
       }
       if (up || at || cm) { hooks.refreshGear?.(); hooks.refreshCard?.(); renderArmory(); }
     } catch (err) { sfx.deny(); toast(err.message); }
   };
 }
+const sightIcon = (o) => ATTACH[o]?.scope ? icon('scope') : sightSVG(o).replace('<svg ', '<svg class="retSvg" ');
 const hx = (n) => '#' + (n ?? 0).toString(16).padStart(6, '0');
 // where a Battle Pass item comes from
 const BP_TIER_OF = Object.fromEntries(bpRewards().filter(r => !r.reward.startsWith('coins')).map(r => [r.reward, r]));
+const setTag = (sid) => `<span class="price bpTag setTag" data-goshop="1">🛒 ${esc(SETS[sid]?.name || 'Set')}</span>`;
 const bpTag = (key) => { const r = BP_TIER_OF[key]; return `<span class="price bpTag" title="${tr('Battle Pass reward')}">⭐ ${r ? (r.track === 'premium' ? 'Premium' : 'Free') + ' ' + r.tier : 'Pass'}</span>`; };
-function swatch(c) { if (c.tex === 'aurora') return 'linear-gradient(135deg,#1aff9a,#3a8bff,#c04dff)'; if (c.tex === 'lava') return 'linear-gradient(135deg,#1c0f0c 40%,#ff6a1a 50%,#1c0f0c 60%)'; if (c.tex === 'scales') return `radial-gradient(circle,${hx(c.b)},${hx(c.a)})`; if (c.tex === 'stars') return 'linear-gradient(135deg,#120a2e,#6a3aff)'; if (c.a) return `linear-gradient(135deg,${hx(c.a)} 50%,${hx(c.b)} 50%)`; return hx(c.color); }
+function swatch(c) {
+  if (c.anim === 'flow') return 'linear-gradient(120deg,#2a1478,#8a3aff,#3ad8ff,#8a3aff,#2a1478)'; if (c.anim === 'rainbow') return 'linear-gradient(120deg,#ff3d5a,#ffd400,#39ff88,#3ee8ff,#b04dff,#ff3d5a)';
+  if (c.anim === 'rain') return 'linear-gradient(180deg,#020a04,#1aff6a,#020a04,#1aff6a,#020a04)'; if (c.anim === 'pulse') return 'linear-gradient(120deg,#0a0e1e,#3ad8ff,#0a0e1e,#bff4ff,#0a0e1e)';
+  if (c.anim === 'lava') return 'linear-gradient(120deg,#1c0f0c,#ff6a1a,#ffd24a,#ff6a1a,#1c0f0c)'; if (c.anim === 'drift') return 'linear-gradient(120deg,#120a2e,#6a3aff,#ff4dd2,#6a3aff,#120a2e)';
+  if (c.tex === 'aurora') return 'linear-gradient(135deg,#1aff9a,#3a8bff,#c04dff)'; if (c.tex === 'lava') return 'linear-gradient(135deg,#1c0f0c 40%,#ff6a1a 50%,#1c0f0c 60%)'; if (c.tex === 'scales') return `radial-gradient(circle,${hx(c.b)},${hx(c.a)})`; if (c.tex === 'stars') return 'linear-gradient(135deg,#120a2e,#6a3aff)'; if (c.a) return `linear-gradient(135deg,${hx(c.a)} 50%,${hx(c.b)} 50%)`; return hx(c.color); }
 
 // ================= LOCKER (hats, name colours, emotes) =================
 let lockTab = 'outfit';
 let tryOn = null; // { id, kind } being tried on in the Locker (not bought or equipped yet)
 function renderLocker() {
-  title('🎩 Locker');
+  title(tr('Locker'));
   const look = myLook(), items = Object.entries(COSMETICS).filter(([, c]) => c.kind === lockTab);
   if (tryOn && COSMETICS[tryOn]?.kind !== lockTab) tryOn = null;
   const tc = tryOn ? COSMETICS[tryOn] : null;
@@ -305,25 +363,28 @@ function renderLocker() {
   const tryOwned = tc ? owns('s:' + tryOn) : true, tryOnNow = tc && tc.kind !== 'emote' && look[tc.kind] === tryOn;
   const tryBtn = !tc ? '' : tryOnNow ? '<span class="price owned">EQUIPPED</span>'
     : tryOwned ? (tc.kind === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn buy" data-eq="${tryOn}">EQUIP</button>`)
-    : tc.bp ? bpTag('s:' + tryOn) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn buy" data-buy="${tryOn}">${cr(tc.price)}</button>`;
+    : tc.set ? setTag(tc.set) : tc.bp ? bpTag('s:' + tryOn) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn buy" data-buy="${tryOn}">${cr(tc.price)}</button>`;
   body().innerHTML = `<div class="lockWrap">
     <div class="pvCol">
       <div class="pvBox" id="pvBox"><span class="pvHint">Drag to spin</span></div>
-      <div class="pvBar">${tc ? `<div><small class="muted">Trying on</small><b>${tc.icon} ${tc.name}</b></div><div class="row">${tryBtn}<button class="btn ghost sm" id="pvReset">↺</button></div>` : '<small class="muted">Click any item to try it on</small>'}</div>
+      <div class="pvBar">${tc ? `<div><small class="muted">${tr('Trying on')}</small><b>${esc(tr(tc.name))}</b></div><div class="row">${tryBtn}<button class="btn ghost sm" id="pvReset">↺</button></div>` : '<small class="muted">Click any item to try it on</small>'}</div>
     </div>
     <div class="lockList">
       <p class="muted small">${A.guest ? 'Guests can only use the free ones.' : `You have <b class="coins">${cr(credits())}</b>`} ${lockTab === 'emote' ? 'Press <b>X</b> in the lobby to emote.' : ''}</p>
-      ${seg('lkTab', [['outfit', '🧍 Outfits'], ['skin', '🎩 Hats'], ['name', '🏷️ Name colours'], ['emote', '🕺 Emotes']], lockTab)}${lockTab === 'outfit' ? '<p class="muted small">In team modes your shirt shows your team colour.</p>' : ''}
+      ${seg('lkTab', [['outfit', tr('OUTFITS')], ['skin', tr('HATS')], ['emote', tr('EMOTES')], ['name', tr('NAME COLOURS')]], lockTab)}${lockTab === 'outfit' ? '<p class="muted small">In team modes your shirt shows your team colour.</p>' : ''}
       <div class="cards lockCards">${items.map(([id, c]) => {
         const o = owns('s:' + id), on = lockTab !== 'emote' && look[lockTab] === id;
-        const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : c.bp ? bpTag('s:' + id) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
+        const st = on ? '<span class="price owned">EQUIPPED</span>' : o ? (lockTab === 'emote' ? '<span class="price owned">OWNED</span>' : `<button class="btn sm" data-eq="${id}">EQUIP</button>`) : c.set ? setTag(c.set) : c.bp ? bpTag('s:' + id) : A.guest ? '<span class="price muted">Account needed</span>' : `<button class="btn sm buy" data-buy="${id}">${cr(c.price)}</button>`;
         const sw = c.kind === 'outfit' ? `<i class="ofSw" style="background:linear-gradient(180deg,${hx(c.shirt)} 0 55%,${hx(c.pants)} 55%)"></i>` : c.kind === 'name' ? `<i class="ofSw" style="background:${c.color || '#fff'}"></i>` : '';
-        return `<div class="card tryCard ${on ? 'eq' : ''} ${tryOn === id ? 'trying' : ''}" data-try="${id}"><div class="cIco">${sw || c.icon}</div><b>${c.name}</b>${st}</div>`;
+        const pic = c.kind === 'outfit' ? lookThumb({ ...look, outfit: id }) : c.kind === 'skin' ? lookThumb({ ...look, skin: id }, { bust: true }) : c.kind === 'emote' ? lookThumb(look, { emote: id, t: .9 }) : `<div class="nameSw" style="color:${c.color || '#fff'}">${esc(G.name || 'Name')}</div>`;
+        const rar = c.bp ? 'rBp' : c.price >= 1500 ? 'rLeg' : c.price >= 800 ? 'rEpic' : c.price >= 300 ? 'rRare' : 'rCom';
+        return `<div class="lk2 ${rar} ${on ? 'eq' : ''} ${tryOn === id ? 'trying' : ''}" data-try="${id}"><div class="lk2Img">${pic}${o ? '' : `<span class="lockBadge">${icon('lock')}</span>`}</div><b>${esc(tr(c.name))}</b>${st}</div>`;
       }).join('')}</div>
     </div></div>`;
   mountPreview($('pvBox'));
   const lo = myLoadout();
   showAvatar(tryLook, { name: G.name, held: lo.primary, gear: myGear(), emote: tc?.kind === 'emote' ? tryOn : null });
+  if (tc?.kind === 'emote' && DANCES.has(tryOn)) playMusic(tryOn); else stopMusic();
   onSeg('lkTab', v => { lockTab = v; tryOn = null; renderLocker(); });
   body().onclick = async (e) => {
     const eq = e.target.closest('[data-eq]'), buy = e.target.closest('[data-buy]'), tr_ = e.target.closest('[data-try]');
@@ -345,17 +406,54 @@ function renderLocker() {
   };
 }
 
+// ================= 🛒 ITEM SHOP: sets =================
+let shopSel = null;
+function renderShop() {
+  title(tr('Item Shop'));
+  const ids = Object.keys(SETS); if (!shopSel || !SETS[shopSel]) shopSel = ids[0];
+  const S = SETS[shopSel], [cKey, oKey] = S.items, camo = cKey.slice(2), outfit = oKey.slice(2);
+  const ownAll = S.items.every(i => owns(i));
+  body().innerHTML = `<div class="shop2">
+    <div class="shopFeat" style="background:linear-gradient(135deg,${S.colors[0]},${S.colors[1]})">
+      <div class="pvBox shopPv" id="pvBox"><span class="pvHint">${tr('Drag to spin')}</span></div>
+      <div class="shopInfo"><small>${tr('ANIMATED SET')}</small><h3>${esc(tr(S.name))}</h3><p>${esc(tr(S.desc))}</p>
+        <div class="shopItems"><div><i class="ofSw animSw" style="background:${swatch(CAMOS[camo])}"></i><span>${esc(tr(CAMOS[camo].name))}<small>${tr('Animated gun skin')}</small></span></div>
+          <div><i class="ofSw animSw" style="background:linear-gradient(135deg,${S.colors[0]},${S.colors[1]})"></i><span>${esc(tr(COSMETICS[outfit].name))}<small>${tr('Animated outfit')}</small></span></div></div>
+        ${ownAll ? `<span class="tagOn">${icon('check')} ${tr('OWNED')}</span>` : A.guest ? `<span class="price muted">${tr('Account needed')}</span>` : `<button class="btn buy big" id="setBuy">${tr('BUY SET')} — ${cr(S.price)}</button>`}
+        ${ownAll ? `<button class="btn" id="setWear">${tr('WEAR IT')}</button>` : ''}</div>
+    </div>
+    <div class="shopGrid">${ids.map(k => { const T = SETS[k], own = T.items.every(i => owns(i)); return `<button class="shopCard ${k === shopSel ? 'on' : ''}" data-set="${k}" style="--a:${T.colors[0]};--b:${T.colors[1]}"><div class="scImg">${lookThumb({ ...myLook(), outfit: T.items[1].slice(2) })}</div><b>${esc(tr(T.name))}</b>${own ? `<span class="tagOn sm">${tr('OWNED')}</span>` : `<span class="scPrice">${cr(T.price)}</span>`}</button>`; }).join('')}</div>
+  </div>`;
+  mountPreview($('pvBox'));
+  const lo = myLoadout();
+  showAvatar({ ...myLook(), outfit }, { name: G.name, held: lo.primary, gear: { ...myGear(), [lo.primary]: { ...(myGear()[lo.primary] || {}), camo } } });
+  body().onclick = async (e) => {
+    const c = e.target.closest('[data-set]');
+    try {
+      if (c) { shopSel = c.dataset.set; sfx.click(); renderShop(); return; }
+      if (e.target.closest('#setBuy')) {
+        if (!(await ask(`${tr('Buy the')} ${S.name} ${tr('set for')} ${S.price} ${tr('coins')}? ${tr('You get the animated gun skin and the animated outfit.')}`, { yes: '🪙 ' + S.price }))) return;
+        await buySet(shopSel); sfx.buy(); toast(`${S.name} ${tr('unlocked!')}`, 'good'); hooks.refreshCard?.(); renderShop(); return;
+      }
+      if (e.target.closest('#setWear')) {
+        await equipCosmetic(outfit); const gear2 = myGear(); gear2[lo.primary] = { ...(gear2[lo.primary] || {}), camo }; await saveLoadout(myLoadout(), gear2);
+        sfx.click(); toast(tr('Equipped!'), 'good'); hooks.refreshGear?.(); hooks.refreshCard?.(); renderShop();
+      }
+    } catch (err) { sfx.deny(); toast(err.message); }
+  };
+}
+
 // ================= ⭐ BATTLE PASS =================
 let bpSel = null; // reward being previewed: { tier, track, reward }
 function rewardInfo(rw) {
-  if (rw.startsWith('coins:')) return { icon: '🪙', name: `${rw.slice(6)} ${tr('coins')}`, kind: 'coins' };
-  const t = rw[0], id = rw.slice(2);
-  if (t === 'c') { const c = CAMOS[id]; return { icon: `<i class="ofSw" style="background:${swatch(c)}"></i>`, name: c.name, kind: 'camo', id }; }
-  const c = COSMETICS[id]; if (!c) return { icon: '❔', name: id, kind: '?' };
-  const sw = c.kind === 'outfit' ? `<i class="ofSw" style="background:linear-gradient(180deg,${hx(c.shirt)} 0 55%,${hx(c.pants)} 55%)"></i>` : c.kind === 'name' ? `<i class="ofSw" style="background:${c.color}"></i>` : c.icon;
-  return { icon: sw, name: c.name, kind: c.kind, id };
+  if (rw.startsWith('coins:')) return { icon: icon('coin', 'bpCoin'), name: `${rw.slice(6)} ${tr('coins')}`, kind: 'coins' };
+  const t = rw[0], id = rw.slice(2), look = myLook();
+  if (t === 'c') { const c = CAMOS[id]; return { icon: `<i class="ofSw ${c.anim ? 'animSw' : ''}" style="background:${swatch(c)}"></i>`, name: c.name, kind: c.anim ? 'animcamo' : 'camo', id }; }
+  const c = COSMETICS[id]; if (!c) return { icon: '', name: id, kind: '?' };
+  const pic = c.kind === 'outfit' ? lookThumb({ ...look, outfit: id }) : c.kind === 'skin' ? lookThumb({ ...look, skin: id }, { bust: true }) : c.kind === 'emote' ? lookThumb(look, { emote: id, t: .9 }) : `<i class="ofSw" style="background:${c.color}"></i>`;
+  return { icon: pic, name: c.name, kind: c.kind, id };
 }
-const KIND_LABEL = { coins: 'Coins', camo: 'Gun skin', skin: 'Hat', outfit: 'Outfit', emote: 'Emote', name: 'Name colour' };
+const KIND_LABEL = { coins: 'Coins', camo: 'Gun skin', animcamo: 'Animated gun skin', skin: 'Hat', outfit: 'Outfit', emote: 'Emote', name: 'Name colour' };
 function renderPass() {
   title('⭐ Battle Pass');
   const B = BATTLE_PASS;
@@ -390,7 +488,7 @@ function renderPass() {
   // preview the selected reward on your avatar / gun
   mountPreview($('pvBox'));
   const look = myLook(), lo = myLoadout(), gear = myGear();
-  if (si.kind === 'camo') showGun(lo.primary, { ...(gear[lo.primary] || {}), camo: si.id });
+  if (si.kind === 'camo' || si.kind === 'animcamo') showGun(lo.primary, { ...(gear[lo.primary] || {}), camo: si.id });
   else if (si.kind === 'coins') showAvatar(look, { name: G.name, held: lo.primary, gear, emote: 'emote_cheer' });
   else showAvatar(si.kind === 'emote' ? look : { ...look, [si.kind]: si.id }, { name: G.name, held: si.kind === 'emote' ? null : lo.primary, gear, emote: si.kind === 'emote' ? si.id : null });
   const tk = $('bpTrack'), cur = tk.querySelector('.bpCol.cur');
@@ -557,14 +655,27 @@ async function quickTool(uid, k, self) {
     if (self) { await refreshProfile(); hooks.refreshGear?.(); hooks.refreshCard?.(); } else renderAdmin();
   } catch (err) { toast(err.message); }
 }
+// wipe someone's Arena progress (coins, level, guns, skins, battle pass, stats) so they start like a new player
+async function resetAccount(u, self) {
+  const msg = self ? 'Reset YOUR account? Coins, level, guns, upgrades, skins, Battle Pass and stats all go back to a brand-new player. Your login and admin rights stay. This cannot be undone.'
+    : `Reset ${u.username}'s account? Their coins, level, guns, upgrades, skins, Battle Pass and stats go back to a brand-new player. This cannot be undone.`;
+  if (!(await ask(msg, { danger: true, yes: '♻️ Reset' }))) return;
+  if (!(await ask(self ? 'Are you sure? Last chance.' : `Really reset ${u.username}?`, { danger: true, yes: 'Yes, reset' }))) return;
+  try {
+    await adminArenaReset(u.id); sfx.buy?.(); toast(self ? 'Your account was reset — fresh start!' : `${u.username} was reset`, 'good');
+    if (self) { await refreshProfile(); hooks.refreshGear?.(); hooks.refreshCard?.(); }
+    renderAdmin();
+  } catch (err) { toast(err.message); }
+}
 async function renderAdmin() {
   title('🛠️ Admin');
   if (!isAdmin()) { body().innerHTML = '<p class="muted">Admins only.</p>'; return; }
   body().innerHTML = `<div class="adQuick"><div class="lbl">⚡ QUICK TOOLS — FOR YOU</div>
-    <div class="qTools">${QUICK.map(([k, ic, n]) => `<button class="qTool" data-self="${k}"><span>${ic}</span>${n}</button>`).join('')}</div></div>
+    <div class="qTools">${QUICK.map(([k, ic, n]) => `<button class="qTool" data-self="${k}"><span>${ic}</span>${n}</button>`).join('')}<button class="qTool danger" id="adResetMe"><span>♻️</span>Reset MY account</button></div></div>
     <div class="lbl">PLAYERS</div><div class="row"><input id="adQ" placeholder="Search username" value="${esc(adQ)}"><button class="btn" id="adGo">SEARCH</button></div><div class="list" id="adList"><div class="muted small">Searching…</div></div><div id="adUser"></div>`;
   const b = body(); const go = () => { adQ = b.querySelector('#adQ').value.trim(); renderAdmin(); };
   b.querySelectorAll('[data-self]').forEach(x => x.onclick = () => quickTool(A.user.id, x.dataset.self, true));
+  b.querySelector('#adResetMe').onclick = () => resetAccount({ id: A.user.id, username: G.name }, true);
   b.querySelector('#adGo').onclick = go; b.querySelector('#adQ').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   let users; try { users = await adminFind(adQ); } catch (err) { $('adList').innerHTML = `<div class="muted small">${esc(err.message)}</div>`; return; }
   if (current !== 'admin') return;
@@ -583,7 +694,7 @@ async function showUser(u) {
     <div class="lbl">COINS / XP</div><div class="row"><input id="adCr" type="number" placeholder="Coins (+/-)"><input id="adXp" type="number" placeholder="XP (+/-)"><button class="btn" id="adGive">APPLY</button></div>
     <div class="lbl">UNLOCK ITEM</div><div class="row"><select id="adItem">${[...Object.entries(WEAPONS).filter(([, w]) => w.price).map(([k, w]) => [`w:${k}`, `${w.icon} ${w.name}`]), ...Object.entries(ATTACH).filter(([, a]) => a.price).map(([k, a]) => [`a:${k}`, `${a.icon} ${a.name}`]), ...Object.entries(CAMOS).filter(([, c]) => c.price).map(([k, c]) => [`c:${k}`, `🎨 ${c.name} camo`]), ...Object.entries(COSMETICS).filter(([, c]) => c.price).map(([k, c]) => [`s:${k}`, `${c.icon} ${c.name}`])].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><button class="btn" id="adItemGo">GIVE</button></div>
     <div class="lbl">WEAPON LEVEL</div><div class="row"><select id="adW">${Object.entries(WEAPONS).filter(([, w]) => !w.utility).map(([k, w]) => `<option value="${k}">${w.name}</option>`).join('')}</select><select id="adWl">${[1, 2, 3, 4, 5].map(l => `<option>${l}</option>`).join('')}</select><button class="btn" id="adWGo">SET</button></div>
-    <div class="row" style="margin-top:12px"><button class="btn ${u.banned ? '' : 'danger'}" id="adBan">${u.banned ? 'Unban' : 'Ban player'}</button><button class="btn" id="adAdm">${u.is_admin ? 'Remove admin' : 'Make admin'}</button></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="btn ${u.banned ? '' : 'danger'}" id="adBan">${u.banned ? 'Unban' : 'Ban player'}</button><button class="btn" id="adAdm">${u.is_admin ? 'Remove admin' : 'Make admin'}</button><button class="btn danger" id="adReset">♻️ Reset account</button></div></div>`;
   const run = async (fn, msg) => { try { await fn(); toast(msg, 'good'); renderAdmin(); } catch (err) { toast(err.message); } };
   el.querySelectorAll('[data-q]').forEach(x => x.onclick = () => quickTool(u.id, x.dataset.q, u.id === A.user?.id));
   el.querySelector('#adPwGo').onclick = () => { const pw = el.querySelector('#adPw').value; if (pw.length < 6) return toast('At least 6 characters'); run(() => adminSetPassword(u.id, pw), `Password for ${u.username} changed`); };
@@ -591,5 +702,6 @@ async function showUser(u) {
   el.querySelector('#adItemGo').onclick = () => run(() => adminArena(u.id, { give_item: el.querySelector('#adItem').value }), 'Item given');
   el.querySelector('#adWGo').onclick = () => run(() => adminArena(u.id, { weapon: el.querySelector('#adW').value, weapon_level: +el.querySelector('#adWl').value }), 'Weapon level set');
   el.querySelector('#adBan').onclick = async () => { if (!u.banned && !(await ask(`Ban ${u.username}? (both games)`, { danger: true }))) return; run(() => adminUpdate(u.id, { banned: !u.banned }), u.banned ? 'Unbanned' : 'Banned'); };
+  el.querySelector('#adReset').onclick = () => resetAccount(u, u.id === A.user?.id);
   el.querySelector('#adAdm').onclick = async () => { if (!(await ask(u.is_admin ? `Remove admin from ${u.username}?` : `Make ${u.username} an admin?`))) return; run(() => adminUpdate(u.id, { is_admin: !u.is_admin }), 'Updated'); };
 }

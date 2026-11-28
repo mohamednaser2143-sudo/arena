@@ -52,6 +52,7 @@ export function gunSound(model, vol = 1) {
 export const sfx = {
   hitmark: () => tone(1800, .03, 'square', .07),
   headshot: () => { tone(2400, .05, 'square', .09); tone(3200, .08, 'square', .07, 1, .04); },
+  medal: (lvl = 0) => { const b = 660 + lvl * 220; tone(b, .07, 'triangle', .1); tone(b * 1.5, .12, 'triangle', .09, 1, .06); if (lvl > 1) tone(b * 2, .2, 'triangle', .08, 1, .13); },
   killConfirm: () => { tone(880, .06, 'square', .1); tone(1320, .1, 'square', .1, 1, .07); tone(1760, .14, 'square', .08, 1, .15); },
   reload: () => { noise(.04, .2, 1200, 'bandpass'); noise(.05, .25, 900, 'bandpass', .35); noise(.04, .3, 1500, 'bandpass', .6); },
   empty: () => tone(900, .03, 'square', .08),
@@ -86,3 +87,55 @@ export const sfx = {
   land: (h = 1) => { noise(.12, Math.min(.35, .1 * h), 220, 'lowpass'); },
   pop: () => { noise(.06, .4, 2500, 'highpass'); tone(900, .06, 'square', .08, .4); },
 };
+
+// ---------- emote music: a little beat for every dance (drums + bass + a catchy lead), made on the fly ----------
+let mus = null;
+const SCALES = { minor: [0, 3, 5, 7, 10, 12, 15], major: [0, 2, 4, 7, 9, 12, 14], dorian: [0, 2, 3, 7, 9, 10, 14], blues: [0, 3, 5, 6, 7, 10, 12] };
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+export function musicFor(id) {
+  const h = hashStr(id), names = Object.keys(SCALES);
+  return { bpm: 104 + (h % 5) * 8, root: 41 + (h >> 3) % 7, scale: SCALES[names[(h >> 7) % names.length]], seed: h };
+}
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+function note(t, f, dur, type, vol, dest) {
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(g).connect(dest); o.start(t); o.stop(t + dur + .02);
+}
+function drum(t, kind, dest) {
+  if (kind === 'k') { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .14); g.gain.setValueAtTime(.55, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(dest); o.start(t); o.stop(t + .22); return; }
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf;
+  f.type = kind === 'h' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'h' ? 7000 : 1800;
+  const d = kind === 'h' ? .04 : .16; g.gain.setValueAtTime(kind === 'h' ? .12 : .32, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  s.connect(f).connect(g).connect(dest); s.start(t); s.stop(t + d + .02);
+}
+// start (or switch) the beat for an emote; stopMusic() ends it
+export function playMusic(id) {
+  if (!ensure() || muted) return;
+  if (mus?.id === id) return;
+  stopMusic();
+  const M = musicFor(id), step = 60 / M.bpm / 2, bus = ctx.createGain(); bus.gain.value = .0001; bus.connect(master);
+  bus.gain.exponentialRampToValueAtTime(.5, ctx.currentTime + .4);
+  // 16-step patterns picked from the seed so every dance sounds different
+  let r = M.seed; const rnd = () => ((r = Math.imul(r ^ (r >>> 15), 2246822519) >>> 0) / 4294967296);
+  const lead = Array.from({ length: 16 }, (_, i) => (i % 2 === 0 || rnd() < .35) && rnd() < .8 ? M.scale[Math.floor(rnd() * M.scale.length)] : null);
+  const bassP = [0, null, 0, null, 7, null, 5, null, 0, null, 0, 12, 7, null, 3, null].map(n => n == null ? null : n);
+  let i = 0, next = ctx.currentTime + .05;
+  const tick = () => {
+    if (!mus) return;
+    while (next < ctx.currentTime + .25) {
+      const s = i % 16, bar = Math.floor(i / 16) % 4, tr = [0, 0, 5, 7][bar];
+      if (s % 4 === 0) drum(next, 'k', bus);
+      if (s % 8 === 4) drum(next, 's', bus);
+      if (s % 2 === 1 || rnd() < .2) drum(next, 'h', bus);
+      if (bassP[s] != null) note(next, mtof(M.root + bassP[s] + tr), step * 1.6, 'sawtooth', .12, bus);
+      if (lead[s] != null && i >= 16) note(next, mtof(M.root + 24 + lead[s] + tr), step * 1.4, 'square', .05, bus);
+      next += step; i++;
+    }
+  };
+  mus = { id, bus, iv: setInterval(tick, 60) }; tick();
+}
+export function stopMusic() {
+  if (!mus) return; const m = mus; mus = null; clearInterval(m.iv);
+  try { m.bus.gain.cancelScheduledValues(ctx.currentTime); m.bus.gain.setValueAtTime(m.bus.gain.value, ctx.currentTime); m.bus.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .35); setTimeout(() => m.bus.disconnect(), 500); } catch {}
+}

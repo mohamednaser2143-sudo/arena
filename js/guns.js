@@ -13,11 +13,59 @@ function camoTex(kind, a, b) {
   if (kind === 'scales') { for (let j = 0; j < 64; j += 8) for (let i = (j / 8) % 2 ? -4 : 0; i < 68; i += 8) { const g = x.createRadialGradient(i, j + 8, 1, i, j + 8, 8); g.addColorStop(0, hx(b)); g.addColorStop(.8, hx(a)); g.addColorStop(1, '#2a0408'); x.fillStyle = g; x.beginPath(); x.arc(i, j + 8, 6, Math.PI, 0); x.fill(); } }
   if (kind === 'lava') { x.fillStyle = '#1c0f0c'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#ff6a1a'; x.lineWidth = 2.4; for (let i = 0; i < 9; i++) { x.beginPath(); let px = Math.random() * 64, py = Math.random() * 64; x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (Math.random() - .5) * 26; py += (Math.random() - .5) * 26; x.lineTo(px, py); } x.stroke(); } x.strokeStyle = '#ffd24a'; x.lineWidth = .8; x.stroke(); }
   if (kind === 'aurora') { const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#0b1e3a'); g.addColorStop(.35, '#1aff9a'); g.addColorStop(.6, '#3a8bff'); g.addColorStop(.85, '#c04dff'); g.addColorStop(1, '#0b1e3a'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 14; i++) x.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 1, 1); }
+  if (kind === 'plasma') { for (let y = 0; y < 64; y++) { const k = (Math.sin(y / 64 * Math.PI * 4) + 1) / 2; x.fillStyle = `rgb(${40 + k * 120 | 0},${20 + k * 60 | 0},${120 + k * 135 | 0})`; x.fillRect(0, y, 64, 1); } x.fillStyle = 'rgba(180,240,255,.85)'; for (let i = 0; i < 5; i++) { x.beginPath(); let px = 0, py = Math.random() * 64; x.moveTo(px, py); while (px < 64) { px += 6; py += (Math.random() - .5) * 10; x.lineTo(px, py); } x.lineWidth = 1.2; x.strokeStyle = 'rgba(160,230,255,.8)'; x.stroke(); } }
+  if (kind === 'cyber') { x.fillStyle = '#12061c'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#ff2ad4'; x.lineWidth = 1.4; for (let i = 0; i < 64; i += 8) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); } x.strokeStyle = '#3ee8ff'; for (let j = 4; j < 64; j += 16) { x.beginPath(); x.moveTo(0, j); x.lineTo(64, j); x.stroke(); } x.fillStyle = '#fff'; for (let i = 0; i < 8; i++) x.fillRect((Math.random() * 8 | 0) * 8 - 1, Math.random() * 64, 3, 3); }
+  if (kind === 'smoke') { x.fillStyle = '#0a0612'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 26; i++) { const r = 4 + Math.random() * 12; const g = x.createRadialGradient(0, 0, 0, 0, 0, r); x.save(); x.translate(Math.random() * 64, Math.random() * 64); g.addColorStop(0, 'rgba(150,80,255,.55)'); g.addColorStop(1, 'rgba(40,10,80,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill(); x.restore(); } }
+  if (kind === 'solar') { const g = x.createRadialGradient(32, 32, 2, 32, 32, 40); g.addColorStop(0, '#fff6c0'); g.addColorStop(.35, '#ffb020'); g.addColorStop(.7, '#ff5a0a'); g.addColorStop(1, '#3a0a02'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(255,240,180,.5)'; for (let a = 0; a < 12; a++) { x.beginPath(); x.moveTo(32, 32); x.lineTo(32 + Math.cos(a / 12 * 6.28) * 40, 32 + Math.sin(a / 12 * 6.28) * 40); x.stroke(); } }
+  if (kind === 'prism') { for (let i = -64; i < 128; i += 8) { x.fillStyle = (i / 8) % 2 ? '#ffffff' : '#d8d8d8'; x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 8, 0); x.lineTo(i + 72, 64); x.lineTo(i + 64, 64); x.fill(); } }
+  if (kind === 'code') { x.fillStyle = '#020a04'; x.fillRect(0, 0, 64, 64); for (let cx = 0; cx < 64; cx += 6) { const len = 4 + Math.random() * 7 | 0, y0 = Math.random() * 64 | 0; for (let k = 0; k < len; k++) { x.fillStyle = k === len - 1 ? '#d8ffe0' : `rgba(40,255,110,${.25 + k / len * .7})`; x.fillRect(cx + 1, (y0 + k * 6) % 64, 4, 4); } } }
+  if (kind === 'circuit') { x.fillStyle = '#0a0e1e'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#3ad8ff'; x.lineWidth = 1.5; for (let i = 0; i < 9; i++) { x.beginPath(); let px = Math.random() * 64 | 0, py = Math.random() * 64 | 0; x.moveTo(px, py); for (let k = 0; k < 3; k++) { if (k % 2) px += (Math.random() - .5) * 40; else py += (Math.random() - .5) * 40; x.lineTo(px, py); } x.stroke(); x.fillStyle = '#bff4ff'; x.fillRect(px - 1.5, py - 1.5, 3, 3); } }
+  if (kind === 'bio') { x.fillStyle = '#0c2a06'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 22; i++) { const r = 2 + Math.random() * 6, px = Math.random() * 64, py = Math.random() * 64; const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, '#e8ffb0'); g.addColorStop(.5, '#6aff2a'); g.addColorStop(1, 'rgba(40,120,10,0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); } }
+  if (kind === 'hexgrid') { x.fillStyle = '#12061e'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#ff2ad4'; x.lineWidth = 1.4; for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) { const cx = q * 12 + (r % 2) * 6, cy = r * 11; x.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; x.lineTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6); } x.closePath(); x.stroke(); } x.fillStyle = '#3ee8ff'; for (let i = 0; i < 8; i++) x.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 3, 3); }
+  if (kind === 'ice') { const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#dff6ff'); g.addColorStop(1, '#5ab8e8'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 1; for (let i = 0; i < 12; i++) { const px = Math.random() * 64, py = Math.random() * 64, L = 4 + Math.random() * 10; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; x.beginPath(); x.moveTo(px - Math.cos(a) * L, py - Math.sin(a) * L); x.lineTo(px + Math.cos(a) * L, py + Math.sin(a) * L); x.stroke(); } } }
+  if (kind === 'scales2') { x.fillStyle = '#5a3a00'; x.fillRect(0, 0, 64, 64); for (let j = 0; j < 64; j += 8) for (let i = (j / 8) % 2 ? -4 : 0; i < 68; i += 8) { const g = x.createRadialGradient(i, j + 8, 1, i, j + 8, 8); g.addColorStop(0, '#fff2a8'); g.addColorStop(.7, '#e8b020'); g.addColorStop(1, '#4a2a00'); x.fillStyle = g; x.beginPath(); x.arc(i, j + 8, 6, Math.PI, 0); x.fill(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return (camoCache[key] = t);
 }
+// ---------- animated skins: one shared material per skin, moved every frame by tickCamos() ----------
+const animMats = new Map();
+export function tickCamos(dt) {
+  if (!animMats.size) return;
+  const t = performance.now() / 1000;
+  for (const [id, m] of animMats) {
+    const A = CAMOS[id]?.anim, map = m.map;
+    if (A === 'flow' && map?.offset) { map.offset.y = (map.offset.y + dt * .35) % 1; m.emissiveIntensity = .9 + Math.sin(t * 3) * .35; }
+    else if (A === 'lava' && map?.offset) { map.offset.x = (map.offset.x + dt * .08) % 1; map.offset.y = (map.offset.y + dt * .05) % 1; m.emissiveIntensity = 1 + Math.sin(t * 7) * .25 + Math.sin(t * 13) * .15; }
+    else if (A === 'rainbow') { m.color?.setHSL?.((t * .18) % 1, .85, .58); m.emissive?.setHSL?.((t * .18) % 1, .9, .3); }
+    else if (A === 'rain' && map?.offset) { map.offset.y = (map.offset.y + dt * .6) % 1; }
+    else if (A === 'pulse') { m.emissiveIntensity = Math.random() < .08 ? 2.4 : .55 + Math.sin(t * 9) * .2; if (map?.offset) map.offset.x = (map.offset.x + dt * .05) % 1; }
+    else if (A === 'shimmer') { if (map?.offset) map.offset.x = (map.offset.x + dt * .03) % 1; m.emissiveIntensity = .35 + Math.pow(Math.max(0, Math.sin(t * 2.2)), 8) * 1.6; }
+    else if (A === 'scan' && map?.offset) { map.offset.x = (map.offset.x + dt * .5) % 1; m.emissiveIntensity = .8 + Math.sin(t * 4) * .35; }
+    else if (A === 'shimmer' && map?.offset) { map.offset.x = (map.offset.x + dt * .03) % 1; map.offset.y = (map.offset.y + dt * .02) % 1; m.emissiveIntensity = .35 + Math.abs(Math.sin(t * 1.7)) * .7; }
+    else if (A === 'bubble' && map?.offset) { map.offset.y = (map.offset.y - dt * .3 + 1) % 1; m.emissiveIntensity = .7 + Math.sin(t * 5) * .3; }
+    else if (A === 'shine' && map?.offset) { map.offset.x = (map.offset.x + dt * .45) % 1; map.offset.y = map.offset.x; }
+    else if (A === 'smoke' && map?.offset) { map.offset.x = (map.offset.x + dt * .07) % 1; map.offset.y = (map.offset.y + dt * .05) % 1; m.emissiveIntensity = .6 + Math.sin(t * 1.3) * .35; }
+    else if (A === 'drift' && map?.offset) { map.offset.x = (map.offset.x + dt * .04) % 1; m.emissive?.setHSL?.(.7 + Math.sin(t * .6) * .12, .8, .3); }
+  }
+}
+function animCamo(id, C) {
+  if (animMats.has(id)) return animMats.get(id);
+  const base = C.tex === 'lava' ? camoTex('lava', 0x1c0f0c, 0) : C.tex === 'stars' ? tex('stars') : camoTex(C.tex, 0, 0);
+  if (id === 'hellfire') { const m = mat(0xffffff, { map: base.clone(), emissive: 0xff1a00, emissiveMap: base, ei: 1.4, rough: .5 }); animMats.set(id, m); return m; }
+  const map = base.clone(); map.needsUpdate = true; if (map.repeat?.set) map.repeat.set(1, 1);
+  const o = { map, rough: .3, metal: .35 };
+  if (C.anim === 'flow') Object.assign(o, { emissive: C.glow ?? 0x6a3aff, emissiveMap: map, ei: 1 });
+  if (C.anim === 'shimmer') Object.assign(o, { emissive: C.glow ?? 0x8fe8ff, emissiveMap: map, ei: .5, metal: .5, rough: .15 });
+  if (C.anim === 'lava') Object.assign(o, { emissive: 0xff4a0a, emissiveMap: map, ei: 1.1, rough: .6 });
+  if (C.anim === 'rainbow') Object.assign(o, { emissive: 0x442200, ei: .6, metal: .6, rough: .2 });
+  if (C.anim === 'rain') Object.assign(o, { emissive: C.glow ?? 0x2aff6a, emissiveMap: map, ei: 1 });
+  if (C.anim === 'pulse') Object.assign(o, { emissive: 0x3ad8ff, emissiveMap: map, ei: .7 });
+  if (C.anim === 'drift') Object.assign(o, { emissive: C.glow ?? 0x5a2aff, ei: .5 });
+  const m = mat(0xffffff, o); animMats.set(id, m); return m;
+}
 export function camoMaterial(id) {
   const C = CAMOS[id] || CAMOS.none;
+  if (C.anim) return animCamo(id, C);
   if (C.tex === 'camo' || C.tex === 'stripes') return mat(0xffffff, { map: camoTex(C.tex, C.a, C.b), rough: .7 });
   if (C.tex === 'scales') return mat(0xffffff, { map: camoTex('scales', C.a, C.b), metal: .45, rough: .35 });
   if (C.tex === 'lava') return mat(0xffffff, { map: camoTex('lava', 0x1c0f0c, 0), emissive: 0xff4a0a, emissiveMap: camoTex('lava', 0x1c0f0c, 0), ei: 1.1, rough: .6 });
@@ -91,6 +139,7 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
   // ---- attachments ----
   if (W && !W.melee && !W.utility) {
     const o = att.optic || W.sight;
+    const nOptic0 = g.children.length, baseSightY = sightY; g.userData.baseSightY = sightY;
     // optics are open frames with see-through glass, centred on the sight line, so aiming looks THROUGH them
     // (the reticle itself is drawn on screen by player.js while aiming)
     const glass = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
@@ -104,7 +153,7 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
       frame(.26, .22, .05, .035, cy, sightZ - .12);
       const dot = new THREE.Mesh(new THREE.CircleGeometry(.012, 10), new THREE.MeshBasicMaterial({ color: 0xff2a2a })); dot.position.set(0, cy, sightZ - .14); dot.rotation.y = Math.PI; g.add(dot);
       sightY = cy;
-    } else if (o === 'holo') {
+    } else if (o === 'holo' || o === 'classic') {
       const cy = sightY + .16;
       g.add(B(.22, .08, .4, dark, 0, sightY + .03, sightZ));               // base
       frame(.34, .27, .06, .04, cy, sightZ - .18);
@@ -124,6 +173,7 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
       }
       sightY = cy;
     }
+    g.userData.opticParts = g.children.slice(nOptic0); g.userData.baseSightY = baseSightY;
     if (att.barrel === 'supp') { g.add(C(.1, .8, dark, 0, barrelY, muzzleZ - .4)); muzzleZ -= .8; }
     else if (att.barrel === 'comp') { g.add(B(.18, .18, .3, steel, 0, barrelY, muzzleZ - .15)); muzzleZ -= .3; }
     else if (att.barrel === 'longb') { g.add(C(.07, .6, dark, 0, barrelY, muzzleZ - .3)); muzzleZ -= .6; }
@@ -132,6 +182,6 @@ export function buildGun(id, { camo = 'none', att = {} } = {}) {
     if (att.under === 'laser') { g.add(B(.12, .12, .3, dark, .14, -.05, -.9)); g.add(B(.03, .03, .03, new THREE.MeshBasicMaterial({ color: 0xff2020 }), .14, -.05, -1.06)); }
   }
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, barrelY, muzzleZ); g.add(muzzle);
-  g.userData = { ...g.userData, muzzle, sightY, sightZ, id };
+  g.userData = { ...g.userData, muzzle, sightY, sightZ, id, baseSightY: g.userData.baseSightY ?? sightY };
   return g;
 }

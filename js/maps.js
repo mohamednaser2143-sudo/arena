@@ -3,7 +3,14 @@ import { tr } from './i18n.js';
 import { THREE, mat, box, tex, repeatTex, textSprite } from './engine.js';
 import { G } from './state.js';
 import { BR } from './config.js';
-import { addBox, groundAt, fits, rayWorld, lineOfSight } from './world.js';
+import { addBox as wAddBox, groundAt, fits, rayWorld, lineOfSight } from './world.js';
+// while drawing a map preview, boxes are only recorded (nothing is added to the real game world)
+let capture = null;
+function addBox(min, max, opts = {}) {
+  if (!capture) return wAddBox(min, max, opts);
+  const b = { min: { x: min[0], y: min[1], z: min[2] }, max: { x: max[0], y: max[1], z: max[2] }, mesh: opts.mesh, kind: opts.kind };
+  capture.push(b); return b;
+}
 import { addStruct, clearStructs } from './structs.js';
 
 // ---------- textures ----------
@@ -40,10 +47,11 @@ function groupAt(x, z) {
   let c = chunks.get(k); if (!c) { const g = new THREE.Group(); currentGroup.add(g); c = { g, x: (Math.floor(x / CH) + .5) * CH, z: (Math.floor(z / CH) + .5) * CH }; chunks.set(k, c); }
   return c.g;
 }
-const matCache = new Map(); // same texture + same tiling → share one material (thousands of wall panels)
+const matCache = new WeakMap(); // same material + same tiling → share one material (thousands of wall panels)
 function tiled(m, rx, ry) {
-  const k = m.uuid + '|' + rx + '|' + ry; let t = matCache.get(k);
-  if (!t) { t = m.clone(); t.map = repeatTex(m.map, rx, ry); matCache.set(k, t); }
+  let per = matCache.get(m); if (!per) { per = new Map(); matCache.set(m, per); }
+  const k = rx + '|' + ry; let t = per.get(k);
+  if (!t) { t = m.clone(); t.map = repeatTex(m.map, rx, ry); per.set(k, t); }
   return t;
 }
 let lastBox = null;
@@ -107,6 +115,8 @@ export const MAP_INFO = {
   town:      { name: 'Desert Town', icon: '🏜️', desc: 'Streets, rooftops and alleys.' },
   neon:      { name: 'Neon Arena', icon: '🌆', desc: 'Small, fast, symmetric — perfect for duels.' },
   rooftops:  { name: 'Skyline', icon: '🏙️', desc: 'Rooftops over a deadly drop.' },
+  docks:     { name: 'Shipping Docks', icon: '🚢', desc: 'Container lanes, a crane and a two-floor office on the pier.' },
+  temple:    { name: 'Sunset Temple', icon: '🛕', desc: 'Three lanes around a raised temple. Great for team fights.' },
 };
 export const MAP_KEYS = Object.keys(MAP_INFO);
 
@@ -114,6 +124,8 @@ const THEMES = {
   warehouse: { sky: [0x6a88b0, 0xc8d6e4, 0x8a98a8], fog: 0xb8c4d0, sun: 0xfff0dc, hemi: [0xe8eef6, 0x5a5a52], clouds: 0xffffff },
   town:      { sky: [0x3d8ce0, 0xffe2b0, 0xd9a873], fog: 0xf0d8ac, sun: 0xfff0c8, hemi: [0xfff2d8, 0x8a6b45], clouds: 0xfff8ee },
   neon:      { sky: [0x07051a, 0x2a1050, 0x05030f], fog: 0x1a0c33, sun: 0xb8a0ff, hemi: [0x8a7aff, 0x1a1030], clouds: null },
+  docks:     { sky: [0x5a7a9a, 0xc8d4dc, 0x6a8090], fog: 0xb4c2cc, sun: 0xfff2e0, hemi: [0xe4eef6, 0x4a5a62], clouds: 0xf0f4f8 },
+  temple:    { sky: [0xff9a5a, 0xffe0b0, 0xb87a5a], fog: 0xf2caa0, sun: 0xffd8a8, hemi: [0xfff0dc, 0x8a5a3a], clouds: 0xfff0e0 },
   rooftops:  { sky: [0xff8a5a, 0xffd0a0, 0x4a3a6a], fog: 0xe8b090, sun: 0xffd2a0, hemi: [0xffe0c8, 0x4a3a5a], clouds: 0xffe6d6 },
 };
 
@@ -216,8 +228,8 @@ export const BIOMES = {
 // x < 0, z < 0 is the top-left of the map
 export const biomeAt = (x, z) => (x < 0 ? (z < 0 ? 'snow' : 'grass') : (z < 0 ? 'forest' : 'desert'));
 function seeded(seed) { let s = (seed >>> 0) % 2147483646 + 1; return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
-const texMats = new Map();
-const tm = (t, o = {}) => { const k = t.uuid + JSON.stringify(o); let m = texMats.get(k); if (!m) { m = mat(0xffffff, { map: t, ...o }); texMats.set(k, m); } return m; };
+const texMats = new WeakMap();
+const tm = (t, o = {}) => { let per = texMats.get(t); if (!per) { per = new Map(); texMats.set(t, per); } const k = JSON.stringify(o); let m = per.get(k); if (!m) { m = mat(0xffffff, { map: t, ...o }); per.set(k, m); } return m; };
 const colMats = new Map();
 const cm = (c, o = {}) => { const k = c + JSON.stringify(o); let m = colMats.get(k); if (!m) { m = mat(c, o); colMats.set(k, m); } return m; };
 
@@ -489,7 +501,130 @@ function island(seed = 1) {
   return { spawns: { ffa: spawns, red: spawns, blue: spawns }, bounds: [-RAD, -RAD, RAD, RAD], theme: ISLAND_THEME, loot, chests, towns, radius: RAD, br: true, buildings: blds, chunks: chunkList, cullR: ISLAND_THEME.fogFar + 130 };
 }
 
-const BUILDERS = { warehouse, town, neon: neonArena, rooftops, island };
+
+// ---------- SHIPPING DOCKS: container lanes on a pier ----------
+function docks() {
+  const steel = mat(0xffffff, { map: TEX.metal(0x4a5058) }), yel = mat(0xffffff, { map: TEX.metal(0xd8a020) }), office = mat(0xffffff, { map: TEX.brick(0x8a8d92) });
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), mat(0x2a6a9a, { rough: .25 })); sea.rotation.x = -Math.PI / 2; sea.position.y = -3; currentGroup.add(sea);
+  floor(-75, -50, 75, 50, 0, TEX.concrete(0x8a8d92), 6);
+  for (const [x0, z0, x1, z1] of [[-75, -50.6, 75, -50], [-75, 50, 75, 50.6], [-75.6, -50, -75, 50], [75, -50, 75.6, 50]]) {
+    solid(x0, 0, z0, x1, 1.3, z1, yel, { cast: false });
+    const w = solid(x0, 0, z0, x1, 40, z1, mat(0xffffff), { cast: false, kind: 'edge' }); w.visible = false;
+  }
+  const COLS = [0xb8322a, 0x2a6ab8, 0x2a8a4a, 0xd88a20, 0x6a4ab8, 0x3a8a9a];
+  const cont = (x, z, along, c, h = 1) => { for (let i = 0; i < h; i++) { const m = mat(0xffffff, { map: TEX.container(COLS[c % COLS.length]) }); if (along) solid(x - 12, i * 6.5, z - 3.5, x + 12, i * 6.5 + 6.5, z + 3.5, m); else solid(x - 3.5, i * 6.5, z - 12, x + 3.5, i * 6.5 + 6.5, z + 12, m); } };
+  // container rows make three lanes (mirror-symmetric)
+  for (const s of [-1, 1]) {
+    cont(s * 30, -30, true, 0, 2); cont(s * 30, 30, true, 1, 1); cont(s * 52, 0, false, 2, 2); cont(s * 12, -8, false, 3, 1);
+    cont(s * 45, -38, true, 4, 1); cont(s * 45, 40, true, 5, 2);
+    for (const [cx, cz] of [[s * 20, 12], [s * 62, -28], [s * 38, 16]]) solid(cx - 2, 0, cz - 2, cx + 2, 4, cz + 2, mat(0xffffff, { map: TEX.crate() }));
+  }
+  // the crane over the middle
+  for (const [x, z] of [[-12, -22], [12, -22], [-12, 22], [12, 22]]) solid(x - 1, 0, z - 1, x + 1, 26, z + 1, yel);
+  solid(-13, 26, -23, 13, 28, -21, yel); solid(-13, 26, 21, 13, 28, 23, yel); solid(-1, 28, -24, 1, 29.5, 24, yel);
+  // two-floor office on the east side, stairs outside
+  solid(58, 0, 24, 74, 1, 44, steel, { kind: 'ground' });
+  for (const [a, b, c, d] of [[58, 24, 74, 25], [58, 43, 74, 44], [73, 25, 74, 43]]) solid(a, 0, b, c, 8, d, office);
+  solid(58, 0, 25, 59, 8, 31, office); solid(58, 0, 37, 59, 8, 43, office); solid(58, 6, 31, 59, 8, 37, office);
+  solid(58, 8, 24, 74, 9, 44, steel);
+  solid(58, 9, 43.4, 74, 10.2, 44, steel, { cast: false }); solid(73.4, 9, 24, 74, 10.2, 44, steel, { cast: false });
+  stairsDown(66, 24, '-z', 5, 9, steel); // up to the office roof
+  light(66, 7.5, 34, 0xfff2d0);
+  return {
+    spawns: { ffa: [[-68, -42], [68, 42], [-68, 42], [68, -42], [0, -44], [0, 44], [-40, 0], [40, 0]].map(([x, z]) => [x, 0, z]),
+      red: [[-68, -10], [-68, 0], [-68, 10], [-64, -20], [-64, 20]].map(([x, z]) => [x, 0, z]), blue: [[68, -10], [68, 0], [68, 10], [64, -20], [64, 20]].map(([x, z]) => [x, 0, z]) },
+    bounds: [-75, -50, 75, 50], theme: THEMES.docks,
+  };
+}
+
+// ---------- SUNSET TEMPLE: three lanes around a raised temple ----------
+function temple() {
+  const sand = mat(0xffffff, { map: TEX.brick(0xd8b878) }), plaster = mat(0xffffff, { map: TEX.plaster(0xe6c89a) }), dark = mat(0xffffff, { map: TEX.brick(0xa8784a) }), leaf = mat(0x3f7a34);
+  floor(-70, -55, 70, 55, 0, TEX.tiles(0xc8a878));
+  wallsAround(-70, -55, 70, 55, 14, sand);
+  // the temple: a platform with stairs on all four sides, pillars and a roof
+  solid(-15, 0, -12, 15, 4, 12, dark);
+  stairsDown(15, 0, '+x', 8, 4, sand); stairsDown(-15, 0, '-x', 8, 4, sand); stairsDown(0, 12, '+z', 8, 4, sand); stairsDown(0, -12, '-z', 8, 4, sand);
+  for (const [x, z] of [[-13, -10], [13, -10], [-13, 10], [13, 10]]) solid(x - 1.3, 4, z - 1.3, x + 1.3, 13, z + 1.3, plaster);
+  solid(-15, 13, -12, 15, 14.4, 12, dark);
+  solid(-2, 4, -2, 2, 9, 2, dark); light(0, 12.6, 0, 0xffc070);
+  // arches + low walls make three lanes
+  const arch = (x, z, along) => { if (along) { solid(x - 6, 0, z - 1.2, x - 3.5, 9, z + 1.2, plaster); solid(x + 3.5, 0, z - 1.2, x + 6, 9, z + 1.2, plaster); solid(x - 6, 9, z - 1.2, x + 6, 10.5, z + 1.2, dark); }
+    else { solid(x - 1.2, 0, z - 6, x + 1.2, 9, z - 3.5, plaster); solid(x - 1.2, 0, z + 3.5, x + 1.2, 9, z + 6, plaster); solid(x - 1.2, 9, z - 6, x + 1.2, 10.5, z + 6, dark); } };
+  for (const s of [-1, 1]) {
+    arch(s * 38, -32, false); arch(s * 38, 32, false); arch(s * 38, 0, false);
+    solid(s * 38 - 1.2, 0, -26, s * 38 + 1.2, 6, -6, sand); solid(s * 38 - 1.2, 0, 6, s * 38 + 1.2, 6, 26, sand);
+    solid(s * 52 - 6, 0, -42, s * 52 + 6, 3, -40, sand); solid(s * 52 - 6, 0, 40, s * 52 + 6, 3, 42, sand);
+    solid(s * 24 - 1, 0, -40, s * 24 + 1, 3.2, -28, sand); solid(s * 24 - 1, 0, 28, s * 24 + 1, 3.2, 40, sand);
+    for (const [x, z] of [[s * 26, -18], [s * 26, 18], [s * 58, -20], [s * 58, 20]]) { solid(x - 1.6, 0, z - 1.6, x + 1.6, 2.4, z + 1.6, dark); solid(x - 1.3, 2.4, z - 1.3, x + 1.3, 4.6, z + 1.3, leaf, { shoot: false }); }
+  }
+  for (const s of [-1, 1]) { solid(-10, 0, s * 46 - 2, 10, 5, s * 46 + 2, sand); solid(-3, 5, s * 46 - 2, 3, 7, s * 46 + 2, dark); }
+  return {
+    spawns: { ffa: [[-62, -46], [62, 46], [-62, 46], [62, -46], [0, -50], [0, 50], [-30, 0], [30, 0]].map(([x, z]) => [x, 0, z]),
+      red: [[-64, -8], [-64, 0], [-64, 8], [-60, -16], [-60, 16]].map(([x, z]) => [x, 0, z]), blue: [[64, -8], [64, 0], [64, 8], [60, -16], [60, 16]].map(([x, z]) => [x, 0, z]) },
+    bounds: [-70, -55, 70, 55], theme: THEMES.temple,
+  };
+}
+
+const BUILDERS = { warehouse, town, neon: neonArena, rooftops, docks, temple, island };
+
+// ---------- map preview pictures (an isometric "diorama" drawn from the map's real boxes) ----------
+const previews = new Map(), avgCols = new WeakMap();
+function texColor(t) {
+  if (avgCols.has(t)) return avgCols.get(t);
+  let c = 0x888888;
+  try { const im = t.image, x = im.getContext('2d'), d = x.getImageData(0, 0, im.width, im.height).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 16) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } c = (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n); } catch {}
+  avgCols.set(t, c); return c;
+}
+function colOf(m) { const mm = Array.isArray(m) ? m[0] : m; if (!mm) return 0x888888;
+  const em = typeof mm.emissive === 'number' ? mm.emissive : mm.emissive?.getHex?.() || 0; if (em && (mm.emissiveIntensity ?? 1) > .3) return em; if (mm.map?.image) return texColor(mm.map); return typeof mm.color === 'number' ? mm.color : mm.color?.getHex ? mm.color.getHex() : 0x888888; }
+const shade = (c, k) => `rgb(${Math.min(255, ((c >> 16) & 255) * k) | 0},${Math.min(255, ((c >> 8) & 255) * k) | 0},${Math.min(255, (c & 255) * k) | 0})`;
+export function mapPreviewUrl(id, w = 480, h = 300) {
+  if (previews.has(id)) return previews.get(id);
+  if (!BUILDERS[id] || id === 'island') return '';
+  const saved = currentGroup, savedLinks = navLinks, savedChunks = chunks; let boxes;
+  capture = []; currentGroup = new THREE.Group(); chunks = null;
+  try { BUILDERS[id](1); boxes = capture; } catch (e) { boxes = []; }
+  finally { capture = null; currentGroup = saved; navLinks = savedLinks; chunks = savedChunks; }
+  let url = '';
+  try {
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d');
+    const th = THEMES[id] || THEMES.warehouse, sky = x.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, shade(th.sky[0], 1)); sky.addColorStop(.7, shade(th.sky[1], 1)); sky.addColorStop(1, shade(th.sky[2], .9));
+    x.fillStyle = sky; x.fillRect(0, 0, w, h);
+    let list = boxes.filter(b => b.mesh && b.mesh.visible !== false && b.max.y - b.min.y < 60 && b.kind !== 'edge');
+    // cutaway diorama: no ceilings, outer walls cut down low so you can see inside
+    let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+    for (const b of list) { bx0 = Math.min(bx0, b.min.x); bx1 = Math.max(bx1, b.max.x); bz0 = Math.min(bz0, b.min.z); bz1 = Math.max(bz1, b.max.z); }
+    const area = (bx1 - bx0) * (bz1 - bz0);
+    list = list.filter(b => !((b.max.x - b.min.x) * (b.max.z - b.min.z) > area * .3 && b.min.y > 3));
+    list = list.map(b => { const tx = b.max.x - b.min.x, tz = b.max.z - b.min.z, long = Math.max(tx, tz) > Math.min(bx1 - bx0, bz1 - bz0) * .4, thin = Math.min(tx, tz) < 3;
+      return long && thin && b.max.y - b.min.y > 4 ? { ...b, max: { ...b.max, y: b.min.y + 2.5 } } : b; });
+    if (list.length) {
+      const C = .866, YS = .7, iso = (X, Y, Z) => [(X - Z) * C, (X + Z) * .5 - Y * YS];
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const b of list) for (const X of [b.min.x, b.max.x]) for (const Z of [b.min.z, b.max.z]) for (const Y of [b.min.y, b.max.y]) { const [u, v] = iso(X, Y, Z); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      const k = Math.min((w - 30) / (x1 - x0), (h - 30) / (y1 - y0)), ox = (w - (x1 - x0) * k) / 2 - x0 * k, oy = (h - (y1 - y0) * k) / 2 - y0 * k;
+      const P = (X, Y, Z) => { const [u, v] = iso(X, Y, Z); return [u * k + ox, v * k + oy]; };
+      const poly = (pts, fill) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fillStyle = fill; x.fill(); x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = .6; x.stroke(); };
+      // far boxes first; at the same spot lower first
+      list.sort((a, b) => (a.max.x + a.max.z) - (b.max.x + b.max.z) || a.min.y - b.min.y);
+      // ground/floors first so everything stands on them
+      const flat = list.filter(b => b.max.y <= .3), rest = list.filter(b => !flat.includes(b));
+      for (const b of [...flat, ...rest]) {
+        const c = colOf(b.mesh.material), { min: m, max: M } = b;
+        poly([P(m.x, M.y, m.z), P(M.x, M.y, m.z), P(M.x, M.y, M.z), P(m.x, M.y, M.z)], shade(c, 1.08));          // top
+        poly([P(M.x, M.y, m.z), P(M.x, M.y, M.z), P(M.x, m.y, M.z), P(M.x, m.y, m.z)], shade(c, .78));           // +x side
+        poly([P(m.x, M.y, M.z), P(M.x, M.y, M.z), P(M.x, m.y, M.z), P(m.x, m.y, M.z)], shade(c, .58));           // +z side
+      }
+    }
+    const vg = x.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
+    x.fillStyle = vg; x.fillRect(0, 0, w, h);
+    url = cv.toDataURL('image/png');
+  } catch (e) { url = ''; }
+  previews.set(id, url);
+  return url;
+}
 export function buildMap(id, seed) {
   currentGroup = G.world; clearStructs(); chunks = null; navLinks = [];
   const info = (BUILDERS[id] || warehouse)(seed);
@@ -596,19 +731,42 @@ export function findPath(nav, from, to) {
 // ---------- LOBBY with shooting range ----------
 export function buildLobby() {
   currentGroup = G.world;
+  // You spawn at (0, 40) looking at -z.  FRONT = reaction drill · LEFT (-x) = moving targets · RIGHT (+x) = jumping targets
   const plaza = TEX.tiles(0xcfd4da), wall = mat(0xffffff, { map: TEX.brick(0x5a6070) }), dark = mat(0xffffff, { map: TEX.metal(0x2a2f38) });
-  floor(-60, -40, 60, 70, 0, plaza);
-  wallsAround(-60, -40, 60, 70, 10, wall);
-  // range lane at the back (negative z): targets at different distances
-  floor(-25, -40, 25, -10, .01, TEX.grid(0x2a3040, 0x46516a));
-  solid(-26, 0, -12, -25, 4, 0, dark); solid(25, 0, -12, 26, 4, 0, dark);
-  solid(-25, 0, -12.5, 25, 2.6, -11.5, dark); // counter
-  const sign = textSprite(tr('🎯 SHOOTING RANGE — test your loadout'), { color: '#ffd34e', bg: 'rgba(6,12,22,.85)', scale: .9 }); sign.position.set(0, 9, -12); G.world.add(sign);
-  const title = textSprite('BASEPLATE ARENA', { color: '#ffffff', bg: 'rgba(6,14,28,.75)', scale: 1.7, font: 'bold 54px "Segoe UI",Arial' }); title.position.set(0, 16, 69); G.world.add(title);
-  for (const x of [-45, 45]) for (const z of [-30, 30, 60]) light(x, 9.6, z);
-  const dummies = [[-15, -22], [0, -26], [15, -22], [-8, -35], [8, -35]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-  // a little parkour/stairs corner
-  stairs(40, 20, '+z', 6, 6, dark); solid(37, 0, 30, 59, 6, 50, dark);
-  for (const [x, z] of [[-40, 20], [-30, 35], [-45, 45]]) crate(x, z, 5);
-  return { spawn: new THREE.Vector3(0, .05, 40), dummies, bounds: [-60, -40, 60, 70], theme: THEMES.warehouse };
+  const lane = (x0, z0, x1, z1, a, b) => floor(x0, z0, x1, z1, .01, TEX.grid(a, b));
+  const sign = (text, color, x, y, z, scale = .9) => { const s = textSprite(tr(text), { color, bg: 'rgba(6,12,22,.85)', scale }); s.position.set(x, y, z); G.world.add(s); };
+  floor(-95, -70, 95, 70, 0, plaza);
+  wallsAround(-95, -70, 95, 70, 14, wall);
+  // FRONT: reaction drill lane
+  lane(-36, -70, 36, -12, 0x1c2a1c, 0x3c6a3c);
+  solid(-38, 0, -70, -36, 12, -12, dark); solid(36, 0, -70, 38, 12, -12, dark);
+  solid(-36, 0, -12.5, 36, 2.6, -11.5, dark);
+  sign('⚡ REACTION DRILL — shoot the green cube, then the 3 cubes', '#7dffae', 0, 13, -12, 1.1);
+  // LEFT: moving targets (they slide along z)
+  lane(-95, -6, -24, 66, 0x1c2238, 0x3a4a7a);
+  solid(-24.5, 0, -6, -23.5, 2.6, 66, dark);
+  solid(-95, 0, -8, -24, 12, -6, dark);
+  sign('↔ MOVING TARGETS', '#62e7ff', -24, 11, 30, 1.1);
+  // RIGHT: jumping targets
+  lane(24, -6, 95, 66, 0x2e1c2a, 0x7a3a6a);
+  solid(23.5, 0, -6, 24.5, 2.6, 66, dark);
+  solid(24, 0, -8, 95, 12, -6, dark);
+  sign('⤴ JUMPING TARGETS', '#ff8ad8', 24, 11, 30, 1.1);
+  const title = textSprite('BASEPLATE ARENA', { color: '#ffffff', bg: 'rgba(6,14,28,.75)', scale: 1.7, font: 'bold 54px "Segoe UI",Arial' }); title.position.set(0, 18, 69); G.world.add(title);
+  for (const x of [-70, 0, 70]) for (const z of [-40, 15, 50]) light(x, 13.6, z);
+  // two plain dummies in the front corners for testing damage
+  const dummies = [[-30, -24], [30, -24]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const movers = [
+    { x: -42, z: 30, kind: 'slide', axis: 'z', amp: 14, speed: 1.1, face: 1 },
+    { x: -60, z: 30, kind: 'slide', axis: 'z', amp: 22, speed: .8, face: 1 },
+    { x: -80, z: 30, kind: 'slide', axis: 'z', amp: 26, speed: 1.6, face: 1 },
+    { x: 42, z: 14, kind: 'jump', amp: 6, speed: 2, face: -1 },
+    { x: 42, z: 46, kind: 'jump', amp: 9, speed: 1.4, face: -1 },
+    { x: 62, z: 30, kind: 'jump', amp: 7, speed: 2.6, face: -1 },
+    { x: 80, z: 12, kind: 'jump', amp: 11, speed: 1.1, face: -1 },
+    { x: 80, z: 48, kind: 'jump', amp: 5, speed: 3.2, face: -1 },
+  ];
+  return { spawn: new THREE.Vector3(0, .05, 40), dummies, movers, targetSize: 1.6,
+    drill: { start: new THREE.Vector3(0, 4.6, -12), area: [-26, 3, 26, 17, -64], startSize: 3.2, size: 3.6 },
+    bounds: [-95, -70, 95, 70], theme: THEMES.warehouse };
 }

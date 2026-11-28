@@ -1,6 +1,7 @@
 // BATTLE ROYALE — drop-in glide, 5-slot hotbar inventory, floor loot + chests (synced online), armor, materials,
 // the storm, placement, spectating, minimap and the inventory screen. match.js calls into here when M.br.
 // Everything random comes from the match seed, so every client builds the same loot, chests and storm circles.
+import { gunThumb } from './thumbs.js';
 import { THREE, mat, box, disposeGroup } from './engine.js';
 import { G } from './state.js';
 import { WEAPONS, BR, RARITY, BR_LOOT_GUNS, BR_LOOT_UTIL, HOTBAR, STACK, BUILD, canAttach } from './config.js';
@@ -476,7 +477,7 @@ function renderTopAndBars(m, z) {
   if (sig === lastHot) return; lastHot = sig;
   $('slots').innerHTML = HOTBAR.map((k, i) => {
     const w = e.loadout[k], W2 = WEAPONS[w], r = w && !isUtil(w) && k !== 'h1' ? lvlToRarity(e.sgear[k]?.lvl || 1) : null;
-    return `<div class="sl hb ${e.slot === k && !G.buildMode ? 'on' : ''} ${w ? '' : 'empty'}" style="${r != null ? `border-color:${RARITY[r].css};background:linear-gradient(180deg,#08111dbb 55%,${RARITY[r].css}55)` : ''}"><span>${i + 1}</span>${W2 ? W2.icon : ''}<small>${W2 ? tr(W2.name) : ''}${e.cnt[k] > 1 ? ' ×' + e.cnt[k] : ''}</small></div>`;
+    return `<div class="sl hb ${e.slot === k && !G.buildMode ? 'on' : ''} ${w ? '' : 'empty'}" style="${r != null ? `border-color:${RARITY[r].css};background:linear-gradient(180deg,#08111dbb 55%,${RARITY[r].css}55)` : ''}"><span>${i + 1}</span>${W2 ? `<div class="slImg">${gunThumb(w, e.sgear?.[k] || {})}</div>` : ''}<small>${W2 ? tr(W2.name) : ''}${e.cnt[k] > 1 ? ' ×' + e.cnt[k] : ''}</small></div>`;
   }).join('');
   $('matsBox').innerHTML = (boost ? `<div class="boostTag">🌀 ${boost}s</div>` : '') + (!m.build ? '' : Object.entries(BUILD.mats).map(([k, v]) => `<div class="mt ${e.buildMat === k ? 'on' : ''}">${v.icon}<b>${e.mats[k]}</b></div>`).join(''));
   $('matsBox').style.display = m.build || boost ? 'flex' : 'none';
@@ -498,7 +499,7 @@ function renderInv() {
     const w = e.loadout[k], W2 = WEAPONS[w], it = slotItem(e, k), r = it?.t === 'w' ? it.r : null;
     const s = w && !isUtil(w) ? e.stats_(w) : null;
     return `<div class="invSlot ${k === 'h1' ? 'locked' : ''} ${w ? '' : 'empty'} ${e.slot === k ? 'on' : ''}" data-k="${k}" draggable="${k !== 'h1' && !!w}" style="${r != null ? `border-color:${RARITY[r].css}` : ''}">
-      <small class="n">${i + 1}</small><div class="ic">${W2 ? W2.icon : '＋'}</div>
+      <small class="n">${i + 1}</small><div class="ic">${W2 ? gunThumb(w, e.sgear?.[k] || {}) : '＋'}</div>
       <b>${W2 ? tr(W2.name) : '<span>Empty</span>'}</b>
       <small>${k === 'h1' ? '<span>Always yours</span>' : r != null ? `<span style="color:${RARITY[r].css}">${tr(RARITY[r].name)}</span> ★${s?.lvl || 1}` : it ? `×${it.n}` : '<span>Drop items here</span>'}</small>
       ${k !== 'h1' && w ? `<button class="miniBtn" data-drop="${k}">⬇ <span>Drop</span></button>` : ''}

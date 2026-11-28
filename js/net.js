@@ -253,7 +253,7 @@ function onPartyLeave(id) {
 // tells the group to join it. Empty teams are filled with bots.
 let queue = null, qTimer = null;
 export const Q = { on: false, count: 0, left: 0, deadline: 0, mode: 'ffa' };
-const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4, br: 20, br2: 20, brz: 20, br2z: 20 };
+export const QMAX = { ffa: 8, gungame: 8, tdm: 8, duel1: 2, duel2: 4, br: 20, br2: 20, brz: 20, br2z: 20 };
 export const queueEvents = { onUpdate: null, onGo: null };
 function qMembers() {
   try { return Object.entries(queue?.presenceState() || {}).map(([id, a]) => ({ id, ...(a[0] || {}) })).sort((x, y) => (x.t - y.t) || (x.id < y.id ? -1 : 1)); } catch { return []; }
